@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 
 const P: Record<string, ReactNode> = {
   home: <><path d="M4 13h4v7H4zM10 4h4v16h-4zM16 9h4v11h-4z" /></>,
-  train: <><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11" /></>,
+  train: <><rect x="5.2" y="6" width="3.2" height="12" rx="1" /><rect x="15.6" y="6" width="3.2" height="12" rx="1" /><path d="M2.5 9.5v5M21.5 9.5v5M8.4 12h7.2" /></>,
   history: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>,
   cali: <><path d="M4 4h16M8 4v4a4 4 0 0 0 8 0V4M12 12v8M9 20h6" /></>,
   body: <><path d="M5 19l3-14h8l3 14M8.6 12h6.8" /></>,

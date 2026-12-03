@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { HashRouter, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { RestTimer } from './components/RestTimer';
+import { Logo } from './components/Brand';
 import { Icon, ToastHost, useWide } from './components/ui';
 import { ensureLibrary } from './lib/library';
 import { setBodyKg } from './lib/progression';
@@ -35,7 +36,7 @@ function Shell() {
   return (
     <div className={'app' + (wide ? ' wide' : '')}>
       <nav className="sidebar">
-        <div className="brand">JIIM</div>
+        <div className="brand"><Logo size={15} /></div>
         {TABS.map((t) => <NavLink key={t.to} to={t.to} end={t.to === '/'} className={({ isActive }) => (isActive ? 'on' : '')}><Icon name={t.icon} />{t.label}</NavLink>)}
         <NavLink to="/settings" className={({ isActive }) => (isActive ? 'on' : '')}><Icon name="settings" />Settings</NavLink>
         <div style={{ flex: 1 }} />

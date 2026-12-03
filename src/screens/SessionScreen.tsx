@@ -117,7 +117,7 @@ const ExerciseBlock = memo(function ExerciseBlock({ x, sets, startedAt, live, gr
     <div className="ex-card" style={groupPos === 'mid' ? { marginTop: -8, borderTop: '1px dashed var(--line)', borderTopLeftRadius: 0, borderTopRightRadius: 0 } : undefined}>
       <div className="ex-head">
         <Link to={`/exercise/${ex.id}`} className="name ellipsis">{ex.name}</Link>
-        {x.group && <span className="group-tag">SUPERSET</span>}
+        {x.group && <span className="group-tag">Superset</span>}
         {ex.type !== 'hold' || sets.some((s) => s.weightKg) ? (
           <Seg value={x.unit} onChange={(u: Unit) => patch('sx', x.id, { unit: u })} options={[{ v: 'kg', l: 'kg' }, { v: 'lb', l: 'lb' }]} />
         ) : null}

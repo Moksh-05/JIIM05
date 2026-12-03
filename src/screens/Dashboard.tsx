@@ -2,10 +2,11 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { TrendChart, WeekBars } from '../components/charts';
-import { AiText, Icon, Seg, Sheet, Toggle, TopBar } from '../components/ui';
+import { AiText, Icon, Seg, Sheet, Toggle } from '../components/ui';
 import { callAI } from '../lib/ai';
 import { db, save, type Exercise } from '../lib/db';
-import { GROUPS } from '../lib/library';
+import { GROUPS, MUSCLE_GROUP } from '../lib/library';
+import { LoadedBar, Logo, PLATE } from '../components/Brand';
 import { exerciseHistory, isStalled, STATUS_LABEL, bySession, working } from '../lib/progression';
 import { CARD_NAMES, updateSettings, useSettings } from '../lib/settings';
 import { computePRs, DAY, fmtDate, liveSessions, liveSets, startOfWeek, trend, weeklyStats } from '../lib/stats';
@@ -32,20 +33,26 @@ async function loadDash(range: Range) {
   const byEx = new Map<string, typeof sets>();
   for (const s of sets) { if (!byEx.has(s.exerciseId)) byEx.set(s.exerciseId, []); byEx.get(s.exerciseId)!.push(s); }
   const stalled: { ex: Exercise; last: number }[] = [];
+  const plates: { group: string; name: string }[] = [];
   const recentCut = Date.now() - 45 * DAY;
+  const wkStart = startOfWeek(Date.now());
   for (const [id, ss] of byEx) {
     const ex = exMap.get(id);
     if (!ex) continue;
     const h = exerciseHistory(ss, ex);
     if (h.length && h[h.length - 1].date > recentCut && isStalled(h)) stalled.push({ ex, last: h[h.length - 1].date });
+    if (h.some((r) => r.date >= wkStart && r.status === 'progressed')) plates.push({ name: ex.name, group: MUSCLE_GROUP[ex.primary[0]] ?? 'Other' });
   }
+  const order = ['Legs', 'Back', 'Chest', 'Shoulders', 'Arms', 'Core', 'Other'];
+  plates.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
+  const weekSets = sets.filter((x) => x.date >= wkStart && x.kind === 'working').length;
   const thisWeek = weeks.find((w) => w.week === startOfWeek(Date.now()));
   const muscle: Record<string, number> = {};
   const recentWeeks = weeks.filter((w) => w.week >= startOfWeek(Date.now() - 27 * DAY));
   for (const w of recentWeeks) for (const [g, n] of Object.entries(w.muscle)) muscle[g] = (muscle[g] ?? 0) + n;
   const nWeeks = Math.max(1, recentWeeks.length);
   return {
-    weeks, thisWeek, stalled, muscle, nWeeks, from,
+    weeks, thisWeek, stalled, muscle, nWeeks, from, plates, weekSets,
     recent: sessions.filter((s) => s.endedAt).slice(-5).reverse(),
     weight: metrics.filter((m) => !m.deleted && m.weightKg != null && m.date >= from).map((m) => ({ t: m.date, v: m.weightKg! })),
     cali: cali.filter((c) => c.sets.length).slice(0, 4),
@@ -92,43 +99,51 @@ export default function Dashboard() {
 
   const cards: Record<string, ReactNode> = {
     week: (
-      <div className="card">
-        <h3>This week</h3>
-        <div className="stats">
-          <div className="stat"><div className="big">{tw?.sessions ?? 0}</div><div className="label">Workouts</div></div>
-          <div className="stat"><div className="big">{tw?.compared ? Math.round((tw.progressed / tw.compared) * 100) + '%' : '—'}</div><div className="label">Exercises progressed</div></div>
-          <div className="stat"><div className="big">{tw?.prs ?? 0}</div><div className="label">PRs</div></div>
+      <div className="card loaded">
+        <div className="headline">
+          {tw?.compared ? `${tw.progressed} of ${tw.compared} exercises beat last session this week` : d.plates.length ? 'This week so far' : 'Beat a lift from last session to load your first plate'}
+        </div>
+        <LoadedBar plates={d.plates} />
+        {d.plates.length > 0 && (
+          <div className="legend" style={{ marginBottom: 14 }}>
+            {[...new Set(d.plates.map((p) => p.group))].map((g) => <span key={g}><i style={{ background: PLATE[g] }} />{g}</span>)}
+          </div>
+        )}
+        <div className="stats-line">
+          <div className="stat"><div className="mid">{tw?.sessions ?? 0}</div><div className="label">Workouts</div></div>
+          <div className="stat"><div className="mid">{d.weekSets}</div><div className="label">Working sets</div></div>
+          <div className="stat"><div className="mid">{tw?.prs ?? 0}</div><div className="label">PRs</div></div>
         </div>
       </div>
     ),
     rate: (
       <div className="card">
-        <h3>Progressive overload · % of exercises that beat last session</h3>
+        <h3>Progressive overload <span className="note">share of exercises that beat last session, by week</span></h3>
         <WeekBars data={d.weeks.filter((w) => w.compared).map((w) => ({ t: w.week, v: Math.round((w.progressed / w.compared) * 100) }))} fmt={(n) => n + '%'} max={100} />
       </div>
     ),
     muscles: (
       <div className="card">
-        <h3>Working sets per week by muscle · last 4 weeks</h3>
+        <h3>Weekly sets by muscle <span className="note">last 4 weeks</span></h3>
         <div className="bars">
           {GROUPS.map((g) => {
             const v = (d.muscle[g] ?? 0) / d.nWeeks;
             const max = Math.max(1, ...Object.values(d.muscle).map((n) => n / d.nWeeks));
-            return <div key={g} className="hbar"><span className="muted">{g}</span><div className="track"><div className="fill" style={{ width: `${(v / max) * 100}%` }} /></div><span className="num small" style={{ textAlign: 'right' }}>{fmtNum(v, 0)}</span></div>;
+            return <div key={g} className="hbar"><span className="muted">{g}</span><div className="track"><div className="fill" style={{ width: `${(v / max) * 100}%`, background: PLATE[g] }} /></div><span className="num small" style={{ textAlign: 'right' }}>{fmtNum(v, 0)}</span></div>;
           })}
         </div>
       </div>
     ),
     stalled: (
       <div className="card">
-        <h3>Stalled · no progress in 3 sessions</h3>
+        <h3>Stalled <span className="note">no progress in 3 sessions</span></h3>
         {d.stalled.length === 0 ? <div className="small muted">Nothing stalled. Every recent exercise progressed at least once in its last 3 sessions.</div> :
           d.stalled.map(({ ex, last }) => <Link key={ex.id} to={`/exercise/${ex.id}`} className="row between" style={{ padding: '8px 0' }}><span>{ex.name}</span><span className="xs faint">{fmtDate(last)}</span></Link>)}
       </div>
     ),
     bodyweight: (
       <div className="card">
-        <Link to="/body" className="row between"><h3>Body weight · 7-day trend</h3><Icon name="chev" size={16} /></Link>
+        <Link to="/body" className="row between"><h3>Body weight <span className="note">7-day trend</span></h3><Icon name="chev" size={16} /></Link>
         <TrendChart data={trend(d.weight.map((p) => ({ t: p.t, v: Math.round(fromKg(p.v, u) * 10) / 10 })))} height={150} name="Weight" />
       </div>
     ),
@@ -162,11 +177,15 @@ export default function Dashboard() {
 
   return (
     <div className="main">
-      <TopBar title="Dashboard" sub={new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
-        right={<>
+      <div className="topbar">
+        <div className="grow">
+          <span className="hide-wide"><Logo size={16} /></span>
+          <h1 className="show-wide">This week</h1>
+          <div className="sub">{new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+        </div>
           <button className="icon-btn" onClick={() => setCustom(true)} aria-label="Customise"><Icon name="list" /></button>
           <Link className="icon-btn hide-wide" to="/settings" aria-label="Settings"><Icon name="settings" /><SyncDot /></Link>
-        </>} />
+      </div>
       {active && <Link to={`/session/${active.id}`} className="banner"><Icon name="timer" size={20} /><span className="grow">Resume {active.name}</span><Icon name="chev" size={18} /></Link>}
       {d.total === 0 && !active && (
         <div className="card" style={{ background: 'var(--accent-soft)' }}>
@@ -179,8 +198,8 @@ export default function Dashboard() {
       <div className="grid dash">
         {st.cards.filter((c) => c.on).map((c) => <div key={c.id} className={c.id === 'week' || c.id === 'rate' ? 'span2' : ''}>{cards[c.id]}</div>)}
         <div className="card span2">
-          <h3><Icon name="spark" size={16} /> Coach review · last 8 weeks</h3>
-          {ai ? <><div className="tag-ai">AI-generated · {fmtDate(ai.createdAt)}</div><AiText text={ai.text} /></> : <div className="small muted">An AI review of your recent training: whether overload is happening, why lifts stall, and what to change. Needs internet.</div>}
+          <h3><Icon name="spark" size={16} /> Coach review <span className="note">last 8 weeks</span></h3>
+          {ai ? <><div className="tag-ai">AI-generated on {fmtDate(ai.createdAt)}</div><AiText text={ai.text} /></> : <div className="small muted">An AI review of your recent training: whether overload is happening, why lifts stall, and what to change. Needs internet.</div>}
           {err && <div className="small down" style={{ marginTop: 8 }}>{err}</div>}
           <button className="btn block" style={{ marginTop: 12 }} onClick={runAI} disabled={busy}>{busy ? 'Reviewing…' : ai ? 'Review again' : 'Review my training'}</button>
         </div>
