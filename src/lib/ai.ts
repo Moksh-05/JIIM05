@@ -1,6 +1,6 @@
 import { accessToken, supabase } from './sync';
 
-export async function callAI(task: 'summary' | 'trend' | 'scan', data?: unknown, image?: { mime: string; base64: string }): Promise<string> {
+export async function callAI(task: 'summary' | 'trend' | 'scan' | 'chat', data?: unknown, image?: { mime: string; base64: string }, messages?: { role: 'user' | 'model'; text: string }[]): Promise<string> {
   if (!navigator.onLine) throw new Error('AI needs an internet connection.');
   if (!supabase) throw new Error('Cloud is not set up yet. See the setup guide.');
   const token = await accessToken();
@@ -8,7 +8,7 @@ export async function callAI(task: 'summary' | 'trend' | 'scan', data?: unknown,
   const r = await fetch('/api/ai', {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-    body: JSON.stringify({ task, data, image }),
+    body: JSON.stringify({ task, data, image, messages }),
   });
   const out = await r.json().catch(() => ({ error: `Server error ${r.status}` }));
   if (!r.ok) throw new Error(out.error ?? `Server error ${r.status}`);

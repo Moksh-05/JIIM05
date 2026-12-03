@@ -1,102 +1,77 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { AiText, Icon, TopBar } from '../components/ui';
+import { useEffect, useRef, useState } from 'react';
+import { AiText, Icon, Menu, TopBar } from '../components/ui';
 import { callAI } from '../lib/ai';
-import { db, save } from '../lib/db';
-import { bySession, exerciseHistory, isStalled, STATUS_LABEL, working } from '../lib/progression';
-import { DAY, fmtDate, liveSessions, liveSets, startOfWeek, weeklyStats } from '../lib/stats';
-import { aiSessionData } from './SummaryScreen';
+import { chatContext } from '../lib/aiData';
+import { db, remove, save } from '../lib/db';
 
-/** Data for the training review: weekly rates, per-exercise histories (last 8 weeks), body weight, notes. */
-async function trendData() {
-  const from = Date.now() - 56 * DAY;
-  const [weeks, sets, exs, metrics] = await Promise.all([weeklyStats(startOfWeek(from)), liveSets(), db.exercises.toArray(), db.metrics.toArray()]);
-  const exMap = new Map(exs.map((e) => [e.id, e]));
-  const byEx = new Map<string, typeof sets>();
-  for (const s of sets) if (s.date >= from) { if (!byEx.has(s.exerciseId)) byEx.set(s.exerciseId, []); byEx.get(s.exerciseId)!.push(s); }
-  const notes = (await db.sx.toArray()).filter((x) => !x.deleted && x.note && byEx.has(x.exerciseId));
-  return {
-    weeks: weeks.map((w) => ({ week: new Date(w.week).toISOString().slice(0, 10), workouts: w.sessions, exercisesProgressed: `${w.progressed}/${w.compared}`, prs: w.prs, setsPerMuscle: w.muscle })),
-    exercises: [...byEx].map(([id, ss]) => {
-      const ex = exMap.get(id)!;
-      const h = exerciseHistory(ss, ex);
-      return {
-        name: ex.name, stalled: isStalled(h), sessions: bySession(ss).map((g) => ({ date: new Date(g.date).toISOString().slice(0, 10),
-          result: STATUS_LABEL[h.find((x) => x.sessionId === g.sessionId)?.status ?? 'first'],
-          sets: working(g.sets).map((s) => [s.weightKg == null ? null : Math.round(s.weightKg * 10) / 10, s.reps ?? s.seconds, s.effort == null ? null : s.effort < 0 ? 'F' : s.effort]) })),
-        notes: notes.filter((n) => n.exerciseId === id).map((n) => n.note).slice(-3),
-      };
-    }),
-    bodyWeightKg: metrics.filter((m) => !m.deleted && m.weightKg && m.date >= from).sort((a, b) => a.date - b.date).map((m) => [new Date(m.date).toISOString().slice(0, 10), Math.round(m.weightKg! * 10) / 10]),
-  };
-}
+const SUGGESTIONS = [
+  'How did my training go this week?',
+  'Which lifts are stalling, and why?',
+  'Plan my next shoulders and biceps session',
+  'How do I get more pull-ups?',
+];
 
 export default function AIScreen() {
-  const notes = useLiveQuery(async () => (await db.ai.toArray()).filter((a) => !a.deleted).sort((a, b) => b.createdAt - a.createdAt), []);
-  const last = useLiveQuery(async () => (await liveSessions()).filter((s) => s.endedAt).pop(), []);
-  const [busy, setBusy] = useState<'' | 'trend' | 'last'>('');
+  const msgs = useLiveQuery(async () => (await db.ai.toArray()).filter((a) => !a.deleted && a.scope.startsWith('chat:')).sort((a, b) => a.createdAt - b.createdAt), []);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  if (!notes) return null;
-  const trend = notes.find((n) => n.scope.startsWith('trend'));
-  const workoutNotes = notes.filter((n) => n.scope.startsWith('session:'));
-  const lastReviewed = last && workoutNotes.some((n) => n.scope === 'session:' + last.id);
+  const [menu, setMenu] = useState(false);
+  const endRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [msgs?.length, busy]);
+  if (!msgs) return null;
 
-  const run = async (kind: 'trend' | 'last') => {
-    setBusy(kind); setErr('');
+  const send = async (q: string) => {
+    const question = q.trim();
+    if (!question || busy) return;
+    setText(''); setErr(''); setBusy(true);
+    await save('ai', { scope: 'chat:user', text: question, createdAt: Date.now() });
     try {
-      if (kind === 'trend') {
-        const text = await callAI('trend', await trendData());
-        await save('ai', { scope: 'trend:' + new Date().toISOString().slice(0, 10), text, createdAt: Date.now() });
-      } else if (last) {
-        const text = await callAI('summary', await aiSessionData(last.id));
-        await save('ai', { scope: 'session:' + last.id, text, createdAt: Date.now() });
-      }
-    } catch (e: any) { setErr(e.message); }
-    setBusy('');
+      const history = [...msgs.map((m) => ({ role: m.scope === 'chat:user' ? 'user' as const : 'model' as const, text: m.text })), { role: 'user' as const, text: question }];
+      const answer = await callAI('chat', await chatContext(), undefined, history);
+      await save('ai', { scope: 'chat:model', text: answer, createdAt: Date.now() });
+    } catch (e: any) {
+      setErr(e.message);
+    }
+    setBusy(false);
   };
+  const clear = async () => { for (const m of msgs) await remove('ai', m.id); };
 
   return (
-    <div className="main">
-      <TopBar title="Coach" sub="AI reviews of your training. Needs internet." />
-      {err && <div className="card small down">{err}</div>}
+    <div className="main chat-main">
+      <TopBar title="Coach" sub="Ask anything about your training" right={msgs.length ? <button className="icon-btn" onClick={() => setMenu(true)} aria-label="Chat options"><Icon name="more" /></button> : undefined} />
 
-      <div className="card">
-        <h3><Icon name="spark" size={16} /> Training review<span className="note">Last 8 weeks: is overload happening, why lifts stall, what to change</span></h3>
-        {trend ? <><div className="tag-ai">AI-generated on {fmtDate(trend.createdAt)}</div><AiText text={trend.text} /></> : null}
-        <button className="btn block" style={{ marginTop: 14 }} onClick={() => run('trend')} disabled={!!busy}>{busy === 'trend' ? 'Reviewing…' : trend ? 'Review again' : 'Review my training'}</button>
-      </div>
-
-      {last && !lastReviewed && (
-        <div className="card">
-          <h3>Last workout<span className="note">{last.name}, {fmtDate(last.startedAt, { weekday: 'short', day: 'numeric', month: 'short' })}</span></h3>
-          <button className="btn block" onClick={() => run('last')} disabled={!!busy}>{busy === 'last' ? 'Reviewing…' : 'Review this workout'}</button>
+      {msgs.length === 0 && (
+        <div className="chat-empty">
+          <span className="badge blue" style={{ width: 44, height: 44, borderRadius: 14 }}><Icon name="spark" size={22} /></span>
+          <p className="small muted">The coach reads your logged workouts, PRs and body measurements before it answers. Answers are AI-generated and need internet.</p>
+          <div className="suggest">
+            {SUGGESTIONS.map((s) => <button key={s} className="suggest-btn" onClick={() => send(s)}>{s}</button>)}
+          </div>
         </div>
       )}
 
-      {workoutNotes.length > 0 && <div className="section-title">Workout reviews</div>}
-      {workoutNotes.map((n) => <WorkoutNote key={n.id} scope={n.scope} text={n.text} at={n.createdAt} />)}
-      {notes.length === 0 && !last && <div className="empty"><div className="t">Nothing to review yet</div>Finish a workout, then ask for a review here or on its summary.</div>}
-    </div>
-  );
-}
+      <div className="chat">
+        {msgs.map((m) => (
+          <div key={m.id} className={'msg ' + (m.scope === 'chat:user' ? 'me' : 'ai')}>
+            {m.scope === 'chat:user' ? m.text : <AiText text={m.text} />}
+          </div>
+        ))}
+        {busy && <div className="msg ai typing"><span /><span /><span /></div>}
+        {err && <div className="msg err">{err}</div>}
+        <div ref={endRef} />
+      </div>
 
-function WorkoutNote({ scope, text, at }: { scope: string; text: string; at: number }) {
-  const id = scope.slice(8);
-  const s = useLiveQuery(() => db.sessions.get(id), [id]);
-  const [open, setOpen] = useState(false);
-  if (!s || s.deleted) return null;
-  return (
-    <div className="card">
-      <button className="row between" style={{ width: '100%' }} onClick={() => setOpen(!open)}>
-        <span style={{ fontWeight: 650 }}>{s.name}</span>
-        <span className="xs faint">{fmtDate(s.startedAt)} {open ? '−' : '+'}</span>
-      </button>
-      {open && <div style={{ marginTop: 10 }}>
-        <div className="tag-ai">AI-generated on {fmtDate(at)}</div>
-        <AiText text={text} />
-        <Link to={`/session/${id}/summary`} className="small accent" style={{ display: 'inline-block', marginTop: 10 }}>Open workout</Link>
-      </div>}
+      <form className="composer" onSubmit={(e) => { e.preventDefault(); send(text); }}>
+        <textarea ref={inputRef} className="input" rows={1} value={text} placeholder="Message the coach"
+          onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 140) + 'px'; }}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && window.innerWidth >= 900) { e.preventDefault(); send(text); } }} />
+        <button className="send" type="submit" disabled={!text.trim() || busy} aria-label="Send"><Icon name="send" size={20} /></button>
+      </form>
+
+      <Menu open={menu} onClose={() => setMenu(false)} items={[{ label: 'Clear chat', danger: true, onClick: () => confirm('Delete this conversation?') && clear() }]} />
     </div>
   );
 }

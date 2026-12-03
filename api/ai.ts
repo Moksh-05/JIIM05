@@ -25,6 +25,10 @@ Keep it under 200 words.`,
 **Changes to try** (3 specific, testable changes)
 **Form and pain** (only if notes mention it)
 Keep it under 300 words.`,
+  chat: `You are chatting with the user about their training inside their workout app.
+DATA below is their own log for the last 8 weeks (weekly progression rates, each exercise's sessions as [kg, reps or seconds, effort], stalls, notes, body weight, PRs).
+Use DATA for every fact about them; if DATA does not cover something, say so instead of guessing.
+Answer the latest message directly. Keep replies under 150 words unless they ask for detail or a plan. Use short paragraphs or a short list. Ask one clarifying question only if you truly need it.`,
   scan: `This is a photo of a body composition scan printout from a gym machine.
 Extract every measurement you can read. Return JSON only, no prose, matching:
 {"machine": string|null, "date": "YYYY-MM-DD"|null,
@@ -51,7 +55,7 @@ export async function POST(request: Request): Promise<Response> {
   if (!user?.email || user.email.toLowerCase() !== env.ALLOWED_EMAIL.toLowerCase())
     return json(403, { error: 'This account is not allowed to use AI features.' });
 
-  let body: { task: string; data?: unknown; image?: { mime: string; base64: string } };
+  let body: { task: string; data?: unknown; image?: { mime: string; base64: string }; messages?: { role: 'user' | 'model'; text: string }[] };
   try { body = await request.json(); } catch { return json(400, { error: 'Bad request.' }); }
   const instr = TASKS[body.task];
   if (!instr) return json(400, { error: 'Unknown task.' });
@@ -59,6 +63,18 @@ export async function POST(request: Request): Promise<Response> {
   const parts: any[] = [{ text: instr }];
   if (body.data !== undefined) parts.push({ text: 'DATA:\n' + JSON.stringify(body.data) });
   if (body.image) parts.push({ inline_data: { mime_type: body.image.mime, data: body.image.base64 } });
+  const contents: any[] = [{ role: 'user', parts }];
+  if (body.task === 'chat') {
+    const msgs = (body.messages ?? []).filter((m) => (m.role === 'user' || m.role === 'model') && typeof m.text === 'string' && m.text.trim()).slice(-20);
+    if (!msgs.length || msgs[msgs.length - 1].role !== 'user') return json(400, { error: 'No message to answer.' });
+    contents.push({ role: 'model', parts: [{ text: 'Understood. I will answer from your data.' }] });
+    // Gemini expects alternating turns: merge consecutive messages from the same side
+    for (const m of msgs) {
+      const prev = contents[contents.length - 1];
+      if (prev.role === m.role) prev.parts.push({ text: m.text.slice(0, 4000) });
+      else contents.push({ role: m.role, parts: [{ text: m.text.slice(0, 4000) }] });
+    }
+  }
 
   const model = env.GEMINI_MODEL || 'gemini-flash-latest';
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -66,7 +82,7 @@ export async function POST(request: Request): Promise<Response> {
     headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
     body: JSON.stringify({
       system_instruction: { parts: [{ text: SYSTEM }] },
-      contents: [{ role: 'user', parts }],
+      contents,
       generationConfig: body.task === 'scan' ? { responseMimeType: 'application/json', temperature: 0 } : { temperature: 0.4 },
     }),
   });

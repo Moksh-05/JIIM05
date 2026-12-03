@@ -1,4 +1,4 @@
-import { Bar, BarChart, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts';
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts';
 import { fmtDate } from '../lib/stats';
 
 const tickDate = (t: number) => fmtDate(t);
@@ -48,6 +48,32 @@ export function WeekBars({ data, height = 160, fmt, max }: { data: { t: number; 
         <Tooltip content={<Tip fmt={fmt} />} cursor={{ fill: 'var(--s2)' }} />
         <Bar dataKey="v" name="Week" fill="var(--accent)" radius={[5, 5, 0, 0]} maxBarSize={28} isAnimationActive={false} />
       </BarChart>
+    </ResponsiveContainer>
+  );
+}
+
+/** Main progress chart: % change with a soft blue fill and a zero line. */
+export function PercentArea({ data, height = 190 }: { data: { t: number; v: number }[]; height?: number }) {
+  if (data.length < 2) return <div className="muted small" style={{ padding: '28px 0' }}>Log the same exercises in two sessions to see a trend.</div>;
+  const min = Math.min(0, ...data.map((d) => d.v));
+  const max = Math.max(0, ...data.map((d) => d.v));
+  const pad = Math.max(1, (max - min) * 0.15);
+  return (
+    <ResponsiveContainer width="100%" height={height}>
+      <AreaChart data={data} margin={{ top: 8, right: 6, bottom: 0, left: 0 }}>
+        <defs>
+          <linearGradient id="strengthFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--blue)" stopOpacity={0.35} />
+            <stop offset="100%" stopColor="var(--blue)" stopOpacity={0} />
+          </linearGradient>
+        </defs>
+        <CartesianGrid vertical={false} />
+        <XAxis dataKey="t" type="number" scale="time" domain={['dataMin', 'dataMax']} tickFormatter={tickDate} tickLine={false} axisLine={false} minTickGap={36} />
+        <YAxis domain={[Math.floor(min - pad), Math.ceil(max + pad)]} tickLine={false} axisLine={false} width={44} tickFormatter={(v) => `${v > 0 ? '+' : ''}${v}%`} />
+        <ReferenceLine y={0} stroke="var(--s3)" strokeDasharray="4 4" />
+        <Tooltip content={<Tip fmt={(n: number) => `${n > 0 ? '+' : ''}${n}%`} />} cursor={{ stroke: 'var(--s3)' }} />
+        <Area dataKey="v" name="Strength" type="monotone" stroke="var(--blue)" strokeWidth={2.4} fill="url(#strengthFill)" dot={false} activeDot={{ r: 4, fill: 'var(--blue)', stroke: 'var(--bg)', strokeWidth: 2 }} isAnimationActive={false} />
+      </AreaChart>
     </ResponsiveContainer>
   );
 }

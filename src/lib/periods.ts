@@ -111,3 +111,80 @@ export async function overload(r: Range): Promise<{ groups: GroupOverload[]; sta
 }
 
 export const VERDICT_LABEL: Record<Verdict, string> = { yes: 'Overloading', partly: 'Partly', no: 'Not yet', none: 'No data' };
+
+// ---------- month calendar ----------
+
+export async function monthConsistency(year: number, month: number, weeklyGoal: number) {
+  const all = (await db.sessions.orderBy('startedAt').toArray()).filter((s: Session) => !s.deleted && s.endedAt);
+  const from = new Date(year, month, 1).getTime();
+  const to = new Date(year, month + 1, 1).getTime();
+  const days = new Map<string, number>();
+  const perWeek = new Map<number, number>();
+  for (const s of all) {
+    const w = startOfWeek(s.startedAt);
+    perWeek.set(w, (perWeek.get(w) ?? 0) + 1);
+    if (s.startedAt >= from && s.startedAt < to) days.set(dayKey(s.startedAt), (days.get(dayKey(s.startedAt)) ?? 0) + 1);
+  }
+  const thisWeekStart = startOfWeek(Date.now());
+  const firstWeek = startOfWeek(all[0]?.startedAt ?? Date.now());
+  let missed = 0;
+  // finished weeks whose Sunday falls in this month, counted from the week you started logging
+  for (let w = startOfWeek(from); w < to; w += 7 * DAY) {
+    const sunday = new Date(w + 6 * DAY);
+    if (w < firstWeek || w >= thisWeekStart || sunday.getMonth() !== month || sunday.getFullYear() !== year) continue;
+    missed += Math.max(0, weeklyGoal - (perWeek.get(w) ?? 0));
+  }
+  let streak = (perWeek.get(thisWeekStart) ?? 0) >= weeklyGoal ? 1 : 0;
+  for (let w = thisWeekStart - 7 * DAY; (perWeek.get(w) ?? 0) >= weeklyGoal; w -= 7 * DAY) streak++;
+  const sessions = [...days.values()].reduce((a, b) => a + b, 0);
+  return { from, days, sessions, missed, streak, thisWeek: perWeek.get(thisWeekStart) ?? 0, hasAny: all.length > 0 };
+}
+
+// ---------- strength trend ----------
+
+let bodyKgForScore = 70;
+export const setScoreBodyKg = (kg: number | null) => { if (kg && kg > 20) bodyKgForScore = kg; };
+
+/** One number for how strong a set is: estimated 1-rep max for weighted lifts, load-adjusted reps for bodyweight, seconds for holds. */
+function score(s: WSet, type: Exercise['type']): number {
+  const reps = s.reps ?? 0;
+  const rir = s.effort == null || s.effort < 0 ? 0 : s.effort;
+  if (type === 'hold') return (s.seconds ?? 0) * (1 + Math.max(0, s.weightKg ?? 0) / bodyKgForScore);
+  const load = type === 'weight' ? s.weightKg ?? 0 : bodyKgForScore + (s.weightKg ?? 0);
+  return load * (1 + Math.min(reps + rir, 20) / 30);
+}
+
+/** Average change in each exercise's best-set strength since the start of the period, as a % over time. */
+export async function strengthTrend(r: Range): Promise<{ points: { t: number; v: number }[]; now: number | null; exercises: number; from: number }> {
+  const sessions = (await db.sessions.orderBy('startedAt').toArray()).filter((s) => !s.deleted && s.endedAt);
+  const from = rangeStart(r, sessions[0]?.startedAt);
+  const [sets, exs] = await Promise.all([db.sets.toArray(), db.exercises.toArray()]);
+  const exMap = new Map(exs.map((e) => [e.id, e]));
+  const byEx = new Map<string, WSet[]>();
+  for (const s of sets) {
+    if (s.deleted || !s.done) continue;
+    (byEx.get(s.exerciseId) ?? byEx.set(s.exerciseId, []).get(s.exerciseId)!).push(s);
+  }
+  const events: { t: number; ex: string; ratio: number }[] = [];
+  for (const [id, ss] of byEx) {
+    const ex = exMap.get(id);
+    if (!ex) continue;
+    const g = bySession(ss).map((x) => ({ t: x.date, best: Math.max(...working(x.sets).map((s) => score(s, ex.type))) })).filter((x) => x.best > 0);
+    const inP = g.filter((x) => x.t >= from);
+    if (!inP.length) continue;
+    const before = g.filter((x) => x.t < from).pop();
+    const base = before ?? inP[0];
+    for (const x of inP) events.push({ t: x.t, ex: id, ratio: x.best / base.best });
+  }
+  events.sort((a, b) => a.t - b.t);
+  const cur = new Map<string, number>();
+  const points: { t: number; v: number }[] = [];
+  for (const e of events) {
+    cur.set(e.ex, e.ratio);
+    const avg = [...cur.values()].reduce((a, b) => a + b, 0) / cur.size;
+    const v = Math.round((avg - 1) * 1000) / 10;
+    const last = points[points.length - 1];
+    if (last && dayKey(last.t) === dayKey(e.t)) last.v = v; else points.push({ t: e.t, v });
+  }
+  return { points, now: points.length ? points[points.length - 1].v : null, exercises: cur.size, from };
+}
