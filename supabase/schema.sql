@@ -16,7 +16,7 @@ create index if not exists records_user_ts on public.records (user_id, server_ts
 
 -- every insert or update gets a fresh, unique server timestamp so other devices can pull changes
 create or replace function public.records_touch() returns trigger
-language plpgsql as $$
+language plpgsql set search_path = '' as $$
 begin
   new.server_ts := clock_timestamp();
   return new;
@@ -32,10 +32,10 @@ alter table public.records enable row level security;
 drop policy if exists "own rows" on public.records;
 create policy "own rows" on public.records
   for all to authenticated
-  using (user_id = auth.uid())
-  with check (user_id = auth.uid());
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
 
--- tiny function the keep-alive job calls so the free project is never paused for inactivity
+-- tiny function the keep-alive job calls so the free project is never paused for inactivity (reads nothing private: RLS hides all rows from anon)
 create or replace function public.keepalive() returns int
-language sql security definer as $$ select coalesce((select 1 from public.records limit 1), 1) $$;
+language sql security invoker set search_path = '' as $$ select coalesce((select 1 from public.records limit 1), 1) $$;
 grant execute on function public.keepalive() to anon;
