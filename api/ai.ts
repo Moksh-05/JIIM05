@@ -1,0 +1,80 @@
+// Vercel serverless function: the only place the Gemini key lives.
+// Env vars (Vercel > Project > Settings > Environment Variables):
+//   GEMINI_API_KEY   from Google AI Studio
+//   GEMINI_MODEL     optional, defaults to gemini-flash-latest
+//   ALLOWED_EMAIL    your Google email; nobody else can use the AI
+//   VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY  (same values the app uses)
+
+const SYSTEM = `You are a precise, practical strength coach reviewing one person's training log.
+Rules:
+- The progression results given to you (Progressed / Mixed / Held / Dropped / Stalled) were calculated by fixed rules and are facts. Never recompute or contradict them.
+- Weights are in kg. "Effort" is reps left before failure: 2, 1, 0, or Failure.
+- Be specific and brief. Plain language. No motivational filler, no emoji.
+- When notes mention pain or discomfort: give general technique cues and safer alternatives, and say clearly that sharp or lasting pain needs a physiotherapist. Never diagnose an injury.`;
+
+const TASKS: Record<string, string> = {
+  summary: `Review this workout. Output, in this order, with these exact headings:
+**What progressed** (one line per exercise that progressed, with the numbers)
+**What stalled or dropped** (one line each, with the most likely reason from the data: effort already at 0/Failure, fewer sets, less rest, load jumped too fast, etc.)
+**Next session** (2 to 3 concrete targets, e.g. "Lateral raise: stay at 12 kg, aim for 10, 9, 9 reps")
+**Form and pain** (only if a note mentions it; otherwise omit this heading)
+Keep it under 200 words.`,
+  trend: `Review the last several weeks of training. Output with these headings:
+**Overall** (2 sentences: is progressive overload happening, with the weekly progression rates)
+**Stalls** (each stalled exercise and the most likely reason from the data: effort rising at the same load, fewer sessions, body weight dropping, too many exercises for one muscle, etc.)
+**Changes to try** (3 specific, testable changes)
+**Form and pain** (only if notes mention it)
+Keep it under 300 words.`,
+  scan: `This is a photo of a body composition scan printout from a gym machine.
+Extract every measurement you can read. Return JSON only, no prose, matching:
+{"machine": string|null, "date": "YYYY-MM-DD"|null,
+ "fields": [{"key": string, "label": string, "value": number, "unit": string, "confidence": "high"|"medium"|"low"}]}
+Use these keys when the measurement exists: weightKg, heightCm, bodyFatPct, muscleKg (skeletal muscle mass), fatMassKg, bmi, bmr, visceralFat, waterL, neckCm, waistCm, hipsCm. Convert weights to kg and lengths to cm. Any other measurement: key "other".
+Use "low" confidence when a digit is blurred or you are unsure. Never guess a number you cannot see.`,
+};
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+export async function POST(request: Request): Promise<Response> {
+  const env = process.env;
+  if (!env.GEMINI_API_KEY) return json(500, { error: 'GEMINI_API_KEY is not set on the server.' });
+  if (!env.ALLOWED_EMAIL) return json(500, { error: 'ALLOWED_EMAIL is not set on the server.' });
+
+  // verify the caller is the signed-in owner
+  const token = (request.headers.get('authorization') ?? '').replace(/^Bearer /, '');
+  if (!token) return json(401, { error: 'Sign in to use AI features.' });
+  const u = await fetch(`${env.VITE_SUPABASE_URL}/auth/v1/user`, {
+    headers: { apikey: env.VITE_SUPABASE_ANON_KEY ?? '', authorization: `Bearer ${token}` },
+  });
+  const user = u.ok ? await u.json() : null;
+  if (!user?.email || user.email.toLowerCase() !== env.ALLOWED_EMAIL.toLowerCase())
+    return json(403, { error: 'This account is not allowed to use AI features.' });
+
+  let body: { task: string; data?: unknown; image?: { mime: string; base64: string } };
+  try { body = await request.json(); } catch { return json(400, { error: 'Bad request.' }); }
+  const instr = TASKS[body.task];
+  if (!instr) return json(400, { error: 'Unknown task.' });
+
+  const parts: any[] = [{ text: instr }];
+  if (body.data !== undefined) parts.push({ text: 'DATA:\n' + JSON.stringify(body.data) });
+  if (body.image) parts.push({ inline_data: { mime_type: body.image.mime, data: body.image.base64 } });
+
+  const model = env.GEMINI_MODEL || 'gemini-flash-latest';
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+    body: JSON.stringify({
+      system_instruction: { parts: [{ text: SYSTEM }] },
+      contents: [{ role: 'user', parts }],
+      generationConfig: body.task === 'scan' ? { responseMimeType: 'application/json', temperature: 0 } : { temperature: 0.4 },
+    }),
+  });
+  const out = await r.json().catch(() => null);
+  if (!r.ok) {
+    const msg = out?.error?.message ?? `Gemini error ${r.status}`;
+    return json(r.status === 429 ? 429 : 502, { error: r.status === 429 ? 'Daily AI limit reached. Try again tomorrow.' : msg });
+  }
+  const text: string = out?.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? '').join('') ?? '';
+  return json(200, { text, model });
+}

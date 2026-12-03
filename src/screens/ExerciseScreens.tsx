@@ -1,0 +1,171 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { TrendChart } from '../components/charts';
+import { ExerciseForm } from '../components/ExercisePicker';
+import { Empty, Icon, Menu, Sheet, toast, TopBar } from '../components/ui';
+import { db, patch, remove, save, type Exercise, type Goal } from '../lib/db';
+import { GROUPS, IMG_BASE, MUSCLE_GROUP } from '../lib/library';
+import { exerciseHistory, isStalled, STATUS_LABEL, working } from '../lib/progression';
+import { useSettings } from '../lib/settings';
+import { computePRs, fmtDate } from '../lib/stats';
+import { fmtW } from '../lib/units';
+import { statusChip } from './SummaryScreen';
+
+export function ExercisesScreen() {
+  const [q, setQ] = useState('');
+  const [group, setGroup] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [mine, setMine] = useState(false);
+  const all = useLiveQuery(() => db.exercises.toArray(), []) ?? [];
+  const used = useLiveQuery(async () => new Set((await db.sets.toArray()).filter((s) => !s.deleted).map((s) => s.exerciseId)), []) ?? new Set();
+  const list = useMemo(() => {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    return all
+      .filter((e) => !e.deleted && (!mine || used.has(e.id) || e.source === 'custom'))
+      .filter((e) => !group || e.primary.some((m) => MUSCLE_GROUP[m] === group))
+      .filter((e) => words.every((w) => e.name.toLowerCase().includes(w)))
+      .sort((a, b) => Number(used.has(b.id)) - Number(used.has(a.id)) || a.name.localeCompare(b.name))
+      .slice(0, 200);
+  }, [all, q, group, mine, used]);
+  return (
+    <div className="main">
+      <TopBar back title="Exercises" right={<button className="btn sm" onClick={() => setCreating(true)}>New</button>} />
+      <input className="input search" placeholder={`Search ${all.length} exercises`} value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="chips scroll" style={{ margin: '10px -16px' }}>
+        <button className={'chip' + (mine ? ' on' : '')} onClick={() => setMine(!mine)}>Mine</button>
+        {GROUPS.map((g) => <button key={g} className={'chip' + (group === g ? ' on' : '')} onClick={() => setGroup(group === g ? null : g)}>{g}</button>)}
+      </div>
+      <div className="list">
+        {list.map((e) => (
+          <Link key={e.id} to={`/exercise/${e.id}`} className="item">
+            <div className="grow">
+              <div className="ellipsis">{e.name}</div>
+              <div className="xs muted">{[e.primary[0], e.equipment, e.archived ? 'hidden' : ''].filter(Boolean).join(' · ')}</div>
+            </div>
+            {used.has(e.id) && <span className="sync-dot synced" title="Logged" />}
+          </Link>
+        ))}
+      </div>
+      <Sheet open={creating} onClose={() => setCreating(false)} title="New exercise">
+        <ExerciseForm onDone={() => setCreating(false)} />
+      </Sheet>
+    </div>
+  );
+}
+
+export function GoalSheet({ ex, open, onClose }: { ex: Exercise; open: boolean; onClose: () => void }) {
+  const goals = useLiveQuery(async () => (await db.goals.where('exerciseId').equals(ex.id).toArray()).filter((g) => !g.deleted), [ex.id]) ?? [];
+  const [metric, setMetric] = useState<Goal['metric']>(ex.type === 'hold' ? 'hold' : 'reps');
+  const [target, setTarget] = useState('');
+  return (
+    <Sheet open={open} onClose={onClose} title={`Goal for ${ex.name}`}>
+      {goals.map((g) => (
+        <div key={g.id} className="row between" style={{ padding: '8px 0' }}>
+          <span>{g.metric === 'reps' ? `${g.target} reps` : g.metric === 'hold' ? `${g.target} s hold` : `+${g.target} kg`}</span>
+          <button className="btn sm danger" onClick={() => remove('goals', g.id)}>Remove</button>
+        </div>
+      ))}
+      <div className="field"><label>Goal type</label>
+        <select className="input" value={metric} onChange={(e) => setMetric(e.target.value as Goal['metric'])}>
+          {ex.type !== 'hold' && <option value="reps">Max reps (no added weight)</option>}
+          {ex.type === 'hold' && <option value="hold">Longest hold (seconds)</option>}
+          <option value="added">Added weight (kg)</option>
+        </select>
+      </div>
+      <div className="field"><label>Target</label><input className="input" inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="e.g. 15" /></div>
+      <button className="btn primary block" disabled={!parseFloat(target)} onClick={async () => { await save('goals', { exerciseId: ex.id, metric, target: parseFloat(target) }); setTarget(''); onClose(); }}>Save goal</button>
+    </Sheet>
+  );
+}
+
+export function ExerciseDetail() {
+  const { id = '' } = useParams();
+  const st = useSettings();
+  const ex = useLiveQuery(() => db.exercises.get(id), [id]);
+  const sets = useLiveQuery(async () => (await db.sets.where('exerciseId').equals(id).toArray()).filter((s) => !s.deleted && s.done), [id]);
+  const [menu, setMenu] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [goal, setGoal] = useState(false);
+  const [showHow, setShowHow] = useState(false);
+  if (!ex || !sets) return null;
+  const hist = exerciseHistory(sets, ex);
+  const pr = computePRs(sets, ex);
+  const stalled = isStalled(hist);
+  const u = st.unit;
+  const series = hist.map((h) => {
+    const w = working(sets.filter((s) => s.sessionId === h.sessionId));
+    let v: number | null = null;
+    if (ex.type === 'weight') v = h.e1rm ? Math.round((u === 'lb' ? h.e1rm / 0.45359237 : h.e1rm) * 10) / 10 : null;
+    else if (ex.type === 'bodyweight') v = Math.max(...w.map((s) => s.reps ?? 0));
+    else v = Math.max(...w.map((s) => s.seconds ?? 0));
+    return { t: h.date, v };
+  }).filter((p) => p.v != null) as { t: number; v: number }[];
+  const progressedPct = hist.filter((h) => h.status !== 'first').length
+    ? Math.round((hist.filter((h) => h.status === 'progressed').length / hist.filter((h) => h.status !== 'first').length) * 100) : null;
+
+  const prTiles: { l: string; v: string; d?: number }[] = [];
+  if (pr.heaviest) prTiles.push({ l: ex.type === 'weight' ? 'Heaviest' : 'Most added', v: `${ex.type === 'weight' ? '' : '+'}${fmtW(pr.heaviest.weightKg, u)} × ${pr.heaviest.reps ?? pr.heaviest.seconds}`, d: pr.heaviest.date });
+  if (pr.bestE1rm) prTiles.push({ l: 'Est. 1-rep max', v: fmtW(pr.bestE1rm.value, u), d: pr.bestE1rm.set.date });
+  if (pr.maxReps) prTiles.push({ l: ex.type === 'weight' ? 'Most reps' : 'Max reps', v: `${pr.maxReps.reps}`, d: pr.maxReps.date });
+  if (pr.longestHold) prTiles.push({ l: 'Longest hold', v: `${pr.longestHold.seconds} s`, d: pr.longestHold.date });
+
+  return (
+    <div className="main">
+      <TopBar back title={ex.name} sub={[ex.primary.join(', '), ex.equipment].filter(Boolean).join(' · ')} right={<button className="icon-btn" onClick={() => setMenu(true)}><Icon name="more" /></button>} />
+      {stalled && <div className="banner" style={{ background: 'rgba(245,183,78,.12)', color: 'var(--warn)' }}>No progress in the last 3 sessions.</div>}
+      {prTiles.length > 0 ? (
+        <div className="card">
+          <h3>Personal records</h3>
+          <div className="stats" style={{ gridTemplateColumns: `repeat(${Math.min(prTiles.length, 3)}, 1fr)` }}>
+            {prTiles.slice(0, 3).map((p) => <div key={p.l} className="stat"><div className="mid" style={{ fontSize: 19 }}>{p.v}</div><div className="label">{p.l}{p.d ? ` · ${fmtDate(p.d)}` : ''}</div></div>)}
+          </div>
+        </div>
+      ) : <Empty title="Not logged yet">PRs and charts appear after your first session.</Empty>}
+      {series.length > 1 && (
+        <div className="card">
+          <h3>{ex.type === 'weight' ? `Estimated 1-rep max (${u})` : ex.type === 'bodyweight' ? 'Best set (reps)' : 'Longest hold (s)'}</h3>
+          <TrendChart data={series} name={ex.type === 'weight' ? 'Est. 1RM' : 'Best'} />
+        </div>
+      )}
+      {hist.length > 0 && (
+        <>
+          <div className="section-title row between"><span>Sessions</span>{progressedPct != null && <span>{progressedPct}% progressed</span>}</div>
+          <div className="list">
+            {[...hist].reverse().map((h) => {
+              const w = working(sets.filter((s) => s.sessionId === h.sessionId));
+              return (
+                <Link key={h.sessionId} to={`/session/${h.sessionId}/summary`} className="item">
+                  <div className="grow">
+                    <div className="small">{fmtDate(h.date, { day: 'numeric', month: 'short', year: 'numeric' })}</div>
+                    <div className="xs muted num">{w.map((s) => `${ex.type === 'weight' ? fmtW(s.weightKg, u, false) + '×' : s.weightKg ? '+' + fmtW(s.weightKg, u, false) + '×' : ''}${ex.type === 'hold' ? s.seconds + 's' : s.reps}${s.effort == null ? '' : s.effort < 0 ? 'F' : ''}`).join('  ')}</div>
+                  </div>
+                  <span className={'chip ' + statusChip(h.status)}>{STATUS_LABEL[h.status]}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </>
+      )}
+      {(ex.img?.length || ex.how?.length) ? (
+        <div className="card">
+          <button className="row between" style={{ width: '100%' }} onClick={() => setShowHow(!showHow)}><h3 style={{ margin: 0 }}>How to</h3><span className="faint">{showHow ? '−' : '+'}</span></button>
+          {showHow && <>
+            {navigator.onLine && ex.img?.length ? <div className="row" style={{ gap: 8, margin: '12px 0' }}>{ex.img.map((i) => <img key={i} src={IMG_BASE + i} alt="" style={{ width: '50%', borderRadius: 10, filter: 'grayscale(.3) brightness(.9)' }} loading="lazy" />)}</div> : null}
+            <ol className="small muted" style={{ paddingLeft: 18 }}>{ex.how?.map((h, i) => <li key={i} style={{ marginBottom: 6 }}>{h}</li>)}</ol>
+          </>}
+        </div>
+      ) : null}
+      <Menu open={menu} onClose={() => setMenu(false)} items={[
+        { label: 'Edit exercise', onClick: () => setEditing(true) },
+        { label: ex.calisthenics ? 'Remove from Calisthenics' : 'Add to Calisthenics', onClick: () => patch('exercises', ex.id, { calisthenics: ex.calisthenics ? 0 : 1 }) },
+        ...(ex.type !== 'weight' ? [{ label: 'Set a goal', onClick: () => setGoal(true) }] : []),
+        { label: ex.archived ? 'Show in exercise lists' : 'Hide from exercise lists', onClick: () => { patch('exercises', ex.id, { archived: ex.archived ? 0 : 1 }); toast(ex.archived ? 'Shown' : 'Hidden'); } },
+      ]} />
+      <Sheet open={editing} onClose={() => setEditing(false)} title="Edit exercise">
+        <ExerciseForm existing={ex} onDone={() => setEditing(false)} />
+      </Sheet>
+      <GoalSheet ex={ex} open={goal} onClose={() => setGoal(false)} />
+    </div>
+  );
+}

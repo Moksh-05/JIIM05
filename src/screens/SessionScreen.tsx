@@ -1,0 +1,237 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { memo, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ExercisePicker } from '../components/ExercisePicker';
+import { startRest, stopRest } from '../components/RestTimer';
+import { Icon, Menu, Seg, Sheet, toast, TopBar } from '../components/ui';
+import { db, patch, remove, type Effort, type Exercise, type SessionExercise, type Unit, type WSet } from '../lib/db';
+import { compareSet, working } from '../lib/progression';
+import { useSettings } from '../lib/settings';
+import { prsHitBy } from '../lib/stats';
+import { fmtW, inputVal, toKg } from '../lib/units';
+import { addExercise, addSet, deleteSession, finishSession, lastSets, moveExercise, sessionToTemplate, setSessionDate, toggleSuperset } from '../lib/workout';
+
+export const dateInput = (t: number) => {
+  const d = new Date(t);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+
+function Elapsed({ from }: { from: number }) {
+  const [, f] = useState(0);
+  useEffect(() => { const t = setInterval(() => f((x) => x + 1), 1000); return () => clearInterval(t); }, []);
+  const s = Math.floor((Date.now() - from) / 1000);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return <span className="num">{h ? `${h}:${String(m).padStart(2, '0')}` : m}:{String(s % 60).padStart(2, '0')}</span>;
+}
+
+export default function SessionScreen() {
+  const { id = '' } = useParams();
+  const nav = useNavigate();
+  const session = useLiveQuery(() => db.sessions.get(id), [id]);
+  const sxs = useLiveQuery(async () => (await db.sx.where('sessionId').equals(id).toArray()).filter((x) => !x.deleted).sort((a, b) => a.order - b.order), [id]);
+  const sets = useLiveQuery(async () => (await db.sets.where('sessionId').equals(id).toArray()).filter((s) => !s.deleted), [id]);
+  const [picker, setPicker] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [edit, setEdit] = useState<null | 'name' | 'date' | 'notes'>(null);
+  const [val, setVal] = useState('');
+
+  if (session === undefined || !sxs || !sets) return null;
+  if (!session || session.deleted) return <div className="main"><TopBar title="Workout" back /><div className="empty">This workout was deleted.</div></div>;
+  const live = session.endedAt == null;
+  const doneCount = sets.filter((s) => s.done).length;
+
+  const finish = async () => {
+    if (doneCount === 0 && !confirm('No sets logged. Discard this workout?')) return;
+    if (doneCount === 0) { await deleteSession(id); nav('/train', { replace: true }); return; }
+    await finishSession(id);
+    stopRest();
+    nav(`/session/${id}/summary`, { replace: true });
+  };
+  const add = async (ids: string[]) => { for (const e of ids) await addExercise(id, e); };
+  const openEdit = (k: 'name' | 'date' | 'notes') => {
+    setVal(k === 'name' ? session.name : k === 'date' ? dateInput(session.startedAt) : session.notes ?? '');
+    setEdit(k);
+  };
+  const saveEdit = async () => {
+    if (edit === 'name' && val.trim()) await patch('sessions', id, { name: val.trim() });
+    if (edit === 'notes') await patch('sessions', id, { notes: val });
+    if (edit === 'date' && val) await setSessionDate(id, new Date(val).getTime());
+    setEdit(null);
+  };
+
+  return (
+    <div className="main">
+      <TopBar
+        back
+        title={session.name}
+        sub={live ? <>In progress · <Elapsed from={session.startedAt} /></> : new Date(session.startedAt).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + (session.source !== 'live' ? ` · ${session.source === 'import' ? 'imported' : 'added later'}` : '')}
+        right={<>
+          <button className="icon-btn" onClick={() => setMenu(true)} aria-label="Workout options"><Icon name="more" /></button>
+          {live ? <button className="btn primary sm" onClick={finish}>Finish</button> : <Link className="btn sm" to={`/session/${id}/summary`}>Summary</Link>}
+        </>}
+      />
+      {session.notes ? <div className="card flat small muted" onClick={() => openEdit('notes')}>{session.notes}</div> : null}
+      {sxs.map((x, i) => (
+        <ExerciseBlock key={x.id} x={x} sets={sets.filter((s) => s.sxId === x.id)} startedAt={session.startedAt} live={live}
+          groupPos={x.group ? (sxs[i - 1]?.group === x.group ? 'mid' : 'start') : null} />
+      ))}
+      {sxs.length === 0 && <div className="empty"><div className="t">No exercises yet</div>Add exercises to start logging.</div>}
+      <button className="btn block" onClick={() => setPicker(true)} style={{ marginTop: 4 }}><Icon name="plus" size={18} /> Add exercise</button>
+      {live && doneCount > 0 && <button className="btn primary block" onClick={finish} style={{ marginTop: 10 }}>Finish workout</button>}
+      <ExercisePicker open={picker} onClose={() => setPicker(false)} onPick={add} />
+      <Menu open={menu} onClose={() => setMenu(false)} items={[
+        { label: 'Rename', onClick: () => openEdit('name') },
+        { label: 'Change date and time', onClick: () => openEdit('date') },
+        { label: session.notes ? 'Edit workout notes' : 'Add workout notes', onClick: () => openEdit('notes') },
+        { label: 'Save as new template', onClick: async () => { await sessionToTemplate(id); toast('Template saved'); } },
+        ...(session.templateId ? [{ label: 'Update its template to match', onClick: async () => { const t = await db.templates.get(session.templateId!); if (t) { await sessionToTemplate(id, t); toast('Template updated'); } } }] : []),
+        { label: live ? 'Discard workout' : 'Delete workout', danger: true, onClick: async () => { if (confirm('Delete this workout and all its sets?')) { await deleteSession(id); nav(-1); } } },
+      ]} />
+      <Sheet open={!!edit} onClose={() => setEdit(null)} title={edit === 'name' ? 'Rename' : edit === 'date' ? 'Date and time' : 'Workout notes'}>
+        {edit === 'notes' ? <textarea className="input" value={val} onChange={(e) => setVal(e.target.value)} rows={4} autoFocus />
+          : <input className="input" type={edit === 'date' ? 'datetime-local' : 'text'} value={val} onChange={(e) => setVal(e.target.value)} autoFocus />}
+        <button className="btn primary block" style={{ marginTop: 14 }} onClick={saveEdit}>Save</button>
+      </Sheet>
+    </div>
+  );
+}
+
+const ExerciseBlock = memo(function ExerciseBlock({ x, sets, startedAt, live, groupPos }: { x: SessionExercise; sets: WSet[]; startedAt: number; live: boolean; groupPos: 'start' | 'mid' | null }) {
+  const ex = useLiveQuery(() => db.exercises.get(x.exerciseId), [x.exerciseId]);
+  const prev = useLiveQuery(() => lastSets(x.exerciseId, startedAt), [x.exerciseId, startedAt]);
+  const settings = useSettings();
+  const [menu, setMenu] = useState(false);
+  const [restEdit, setRestEdit] = useState(false);
+  const [note, setNote] = useState(x.note ?? '');
+  useEffect(() => { setNote(x.note ?? ''); }, [x.note]);
+  const sorted = useMemo(() => [...sets].sort((a, b) => a.order - b.order), [sets]);
+  if (!ex) return null;
+  const prevWorking = prev ? working(prev.sets) : [];
+  const prevWarm = prev ? prev.sets.filter((s) => s.kind === 'warmup') : [];
+  let wi = 0, wu = 0;
+  const rest = x.restSec ?? settings.restSec;
+
+  return (
+    <div className="ex-card" style={groupPos === 'mid' ? { marginTop: -8, borderTop: '1px dashed var(--line)', borderTopLeftRadius: 0, borderTopRightRadius: 0 } : undefined}>
+      <div className="ex-head">
+        <Link to={`/exercise/${ex.id}`} className="name ellipsis">{ex.name}</Link>
+        {x.group && <span className="group-tag">SUPERSET</span>}
+        {ex.type !== 'hold' || sets.some((s) => s.weightKg) ? (
+          <Seg value={x.unit} onChange={(u: Unit) => patch('sx', x.id, { unit: u })} options={[{ v: 'kg', l: 'kg' }, { v: 'lb', l: 'lb' }]} />
+        ) : null}
+        <button className="icon-btn" onClick={() => setMenu(true)} aria-label="Exercise options"><Icon name="more" /></button>
+      </div>
+      <div className="set-grid set-head">
+        <div style={{ textAlign: 'center' }}>Set</div>
+        <div style={{ textAlign: 'center' }}>{ex.type === 'weight' ? x.unit : `+${x.unit}`}</div>
+        <div style={{ textAlign: 'center' }}>{ex.type === 'hold' ? 'sec' : 'reps'}</div>
+        <div>Effort</div>
+        <div />
+      </div>
+      {sorted.map((s) => {
+        let label: string, p: WSet | undefined;
+        if (s.kind === 'warmup') { label = 'W'; p = prevWarm[wu++]; }
+        else if (s.kind === 'drop') { label = 'D'; p = undefined; }
+        else { label = String(++wi); p = prevWorking[wi - 1]; }
+        return <SetRow key={s.id} s={s} ex={ex} unit={x.unit} label={label} prev={p} rest={settings.restOn ? rest : 0} live={live} />;
+      })}
+      <div className="row" style={{ marginTop: 6 }}>
+        <button className="btn sm ghost" onClick={() => addSet(x)}><Icon name="plus" size={16} /> Set</button>
+        <span className="grow" />
+        {settings.restOn && <button className="xs faint row" style={{ gap: 4 }} onClick={() => setRestEdit(true)}><Icon name="timer" size={14} />{Math.floor(rest / 60)}:{String(rest % 60).padStart(2, '0')}</button>}
+      </div>
+      <textarea className="ex-note" placeholder="Note for this exercise" value={note} rows={1}
+        onChange={(e) => setNote(e.target.value)} onBlur={() => note !== (x.note ?? '') && patch('sx', x.id, { note })} />
+      <Menu open={menu} onClose={() => setMenu(false)} items={[
+        { label: 'Add warm-up set', onClick: () => addSet(x, 'warmup') },
+        { label: 'Add drop set', onClick: () => addSet(x, 'drop') },
+        { label: x.group ? 'Remove superset' : 'Superset with next exercise', onClick: async () => { if ((await toggleSuperset(x)) === false) toast('Add another exercise below first'); } },
+        { label: 'Rest timer for this exercise', hint: `${rest}s`, onClick: () => setRestEdit(true) },
+        { label: 'Move up', onClick: () => moveExercise(x, -1) },
+        { label: 'Move down', onClick: () => moveExercise(x, 1) },
+        { label: 'Remove exercise', danger: true, onClick: async () => { for (const s of sets) await remove('sets', s.id); await remove('sx', x.id); } },
+      ]} />
+      <Sheet open={restEdit} onClose={() => setRestEdit(false)} title={`Rest after ${ex.name}`}>
+        <div className="chips">
+          {[30, 45, 60, 90, 120, 150, 180, 240, 300].map((sec) => (
+            <button key={sec} className={'chip' + (sec === rest ? ' on' : '')} style={{ height: 38, padding: '0 14px', fontSize: 14 }}
+              onClick={() => { patch('sx', x.id, { restSec: sec }); setRestEdit(false); }}>
+              {sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`}
+            </button>
+          ))}
+        </div>
+        <p className="xs muted">Default for new exercises is set in Settings.</p>
+      </Sheet>
+    </div>
+  );
+});
+
+const EFFORTS: { v: Effort; l: string }[] = [{ v: 2, l: '2' }, { v: 1, l: '1' }, { v: 0, l: '0' }, { v: -1, l: 'F' }];
+const effLabel = (e: Effort) => (e == null ? '' : e < 0 ? 'F' : String(e));
+
+function SetRow({ s, ex, unit, label, prev, rest, live }: { s: WSet; ex: Exercise; unit: Unit; label: string; prev?: WSet; rest: number; live: boolean }) {
+  const [w, setW] = useState(inputVal(s.weightKg, unit));
+  const [r, setR] = useState(ex.type === 'hold' ? String(s.seconds ?? '') : String(s.reps ?? ''));
+  const [menu, setMenu] = useState(false);
+  useEffect(() => { setW(inputVal(s.weightKg, unit)); }, [s.weightKg, unit]);
+  useEffect(() => { setR(ex.type === 'hold' ? String(s.seconds ?? '') : String(s.reps ?? '')); }, [s.reps, s.seconds, ex.type]);
+
+  const parsed = () => {
+    const wn = w.trim() === '' ? null : parseFloat(w.replace(',', '.'));
+    const rn = r.trim() === '' ? null : parseFloat(r.replace(',', '.'));
+    return {
+      weightKg: wn == null || isNaN(wn) ? null : toKg(wn, unit),
+      [ex.type === 'hold' ? 'seconds' : 'reps']: rn == null || isNaN(rn) ? null : rn,
+    } as Partial<WSet>;
+  };
+  const commit = () => {
+    const p = parsed();
+    const changed = Object.entries(p).some(([k, v]) => (s as any)[k] !== v);
+    if (changed) patch('sets', s.id, { ...p, unit });
+  };
+  const tick = async () => {
+    if (s.done) { await patch('sets', s.id, { done: 0 }); return; }
+    const p = parsed();
+    const main = ex.type === 'hold' ? p.seconds : p.reps;
+    if (main == null) { toast(ex.type === 'hold' ? 'Enter seconds first' : 'Enter reps first'); return; }
+    await patch('sets', s.id, { ...p, unit, done: 1 });
+    navigator.vibrate?.(15);
+    if (live && rest > 0) startRest(rest);
+    if (s.kind === 'working') {
+      const earlier = (await db.sets.where('exerciseId').equals(ex.id).toArray()).filter((o) => !o.deleted && o.done && o.kind === 'working' && (o.date < s.date || (o.sessionId === s.sessionId && o.order < s.order)));
+      const prs = prsHitBy({ ...s, ...p, done: 1 }, earlier, ex);
+      if (prs.length) toast(`New PR · ${prs.join(', ')}`);
+    }
+  };
+  const mark = s.done && s.kind === 'working' && prev ? compareSet(s, prev, ex.type) : null;
+  const pv = prev ? `${ex.type === 'weight' ? fmtW(prev.weightKg, unit, false) + ' × ' : prev.weightKg ? '+' + fmtW(prev.weightKg, unit, false) + ' × ' : ''}${ex.type === 'hold' ? prev.seconds + 's' : prev.reps}${prev.effort != null ? ' · ' + effLabel(prev.effort) : ''}` : null;
+
+  return (
+    <div className={'set-row' + (s.done ? ' done' : '')}>
+      <div className="set-grid">
+        <button className={'set-no ' + s.kind} onClick={() => setMenu(true)} aria-label="Set options">{label}</button>
+        <input className="set-in" inputMode="decimal" value={w} placeholder={ex.type === 'weight' ? '0' : '–'} onChange={(e) => setW(e.target.value)} onBlur={commit} onFocus={(e) => e.target.select()} />
+        <input className="set-in" inputMode="decimal" value={r} placeholder="0" onChange={(e) => setR(e.target.value)} onBlur={commit} onFocus={(e) => e.target.select()} />
+        <div className="effort">
+          {EFFORTS.map((o) => (
+            <button key={o.l} className={(s.effort === o.v ? 'on' : '') + (o.v === -1 ? ' f' : '')} onClick={() => patch('sets', s.id, { effort: s.effort === o.v ? null : o.v })}>{o.l}</button>
+          ))}
+        </div>
+        <button className={'tick' + (s.done ? ' on' : '')} onClick={tick} aria-label="Log set"><Icon name="check" /></button>
+        <div />
+        <div className="prev">
+          {pv ? <span>Last {pv}</span> : <span>&nbsp;</span>}
+          {mark != null && <span className={'mark ' + (mark > 0 ? 'up' : mark < 0 ? 'down' : 'faint')}>{mark > 0 ? '▲' : mark < 0 ? '▼' : '='}</span>}
+        </div>
+      </div>
+      <Menu open={menu} onClose={() => setMenu(false)} items={[
+        { label: 'Working set', hint: s.kind === 'working' ? '✓' : '', onClick: () => patch('sets', s.id, { kind: 'working' }) },
+        { label: 'Warm-up set', hint: s.kind === 'warmup' ? '✓' : '', onClick: () => patch('sets', s.id, { kind: 'warmup' }) },
+        { label: 'Drop set', hint: s.kind === 'drop' ? '✓' : '', onClick: () => patch('sets', s.id, { kind: 'drop' }) },
+        { label: 'Delete set', danger: true, onClick: () => remove('sets', s.id) },
+      ]} />
+    </div>
+  );
+}
