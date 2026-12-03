@@ -119,7 +119,7 @@ class AppDB extends Dexie {
   kv!: Table<KV, string>;
 
   constructor() {
-    super('overload');
+    super('jiim');
     this.version(1).stores({
       exercises: 'id, name, source, calisthenics, dirty, deleted',
       templates: 'id, order, dirty, deleted',

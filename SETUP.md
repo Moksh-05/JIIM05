@@ -1,121 +1,103 @@
-# Overload: setup guide
+# JIIM: setup guide
 
-About 30 minutes, once. Everything here is free. No card is needed anywhere.
+Your app: **https://jiim-app.vercel.app**
 
-You will create four free accounts: **GitHub** (stores the code), **Vercel** (puts the app online), **Supabase** (cloud backup, sync and Google sign-in) and **Google AI Studio** (the AI features). Keep a notes file open: you will copy a few values from one site to another.
+It already works on your phone without any of the steps below; your workouts are saved on the phone. These steps switch on Google sign-in, phone-to-PC sync, backup and the AI features. About 15 minutes, all free, no card needed.
 
-The app already works on your phone with no accounts at all (data stays on the phone). The accounts add sync to your PC, backup and AI.
+## Already done
 
----
+| Part | Status |
+| --- | --- |
+| Code | In GitHub: `Moksh-05/JIIM05` |
+| Hosting | Vercel project `jiim`, live at jiim-app.vercel.app, redeploys on every push |
+| Database | Supabase project **Overload** (Mumbai, free plan): sync table, security rules |
+| App ↔ database link | Supabase address and key added to Vercel |
 
-## 1. GitHub (code)
+The Supabase project keeps the name "Overload" from before the rename. It does not affect anything you see. You can rename it in Supabase → Project Settings → General if you like.
 
-1. Go to github.com and sign up (or sign in).
-2. The code is already in your repository. Nothing else to do here until step 7.
+## Your steps
 
-## 2. Vercel (puts the app online)
+### 1. Google sign-in: Google Cloud half (about 7 minutes)
 
-1. Go to vercel.com → **Sign Up** → **Continue with GitHub**. Choose the free **Hobby** plan.
-2. Click **Add New… → Project**. Find your repository and click **Import**.
-3. Framework Preset shows **Vite**. Leave every other setting as it is.
-4. Click **Deploy**. After about a minute you get a link like `https://overload-xyz.vercel.app`. **Write it down: this is your app's address.**
-5. Open it on your phone now if you like: the app works locally already. Sync and AI come after the next steps.
+1. Go to **console.cloud.google.com** and sign in with the Google account you will use in JIIM.
+2. Top bar → project picker → **New project** → name `JIIM` → **Create**, then select it.
+3. In the search bar type **Google Auth Platform** (older screens: **OAuth consent screen**) → **Get started**.
+   - App name: `JIIM`. User support email: yours.
+   - Audience: **External**.
+   - Contact email: yours. Agree, then **Create**.
+4. Left menu **Audience** → **Test users** → **Add users** → your Gmail address → **Save**.
+   This keeps the app in "Testing" mode, where only test users can sign in. That is what you want: only you.
+5. Left menu **Clients** → **Create client**:
+   - Application type: **Web application**. Name: `JIIM`.
+   - **Authorized redirect URIs** → **Add URI** → paste exactly:
+     `https://yohltnqnwxnmotnjysfg.supabase.co/auth/v1/callback`
+   - **Create**. A box shows the **Client ID** and **Client secret**. Keep it open (or download the JSON).
 
-## 3. Supabase (sync and backup)
+### 2. Google sign-in: Supabase half (about 2 minutes)
 
-1. Go to supabase.com → **Start your project** → sign in with GitHub.
-2. **New project**. Name: `overload`. Set a database password (save it in your notes; you will rarely need it). Region: the one closest to you (e.g. Mumbai or Frankfurt for the UAE). Plan: **Free**. Click **Create**. Wait about 2 minutes.
-3. Left menu → **SQL Editor** → **New query**. Open the file `supabase/schema.sql` in your GitHub repository, copy all of it, paste it into the editor, click **Run**. You should see "Success".
-4. Left menu → **Project Settings** (gear) → **API Keys** (or **Data API**). Copy into your notes:
-   - **Project URL** (looks like `https://abcd1234.supabase.co`)
-   - the **anon public** key, or the **publishable** key (starts with `sb_publishable_` or `eyJ`). **Never** copy the `service_role` / secret key.
+1. Go to **supabase.com/dashboard** → open the **Overload** project.
+2. **Authentication** → **Sign In / Providers** → **Google** → switch it on.
+   Paste the **Client ID** and **Client secret** from step 1.5 → **Save**.
+3. **Authentication** → **URL Configuration**:
+   - **Site URL**: `https://jiim-app.vercel.app` → **Save**
+   - **Redirect URLs** → **Add URL**: `https://jiim-app.vercel.app/**` → **Save**
 
-## 4. Google sign-in
+### 3. Gemini key for AI (about 3 minutes)
 
-This lets you sign in with your Google account. It has two halves: Google Cloud (creates the login) and Supabase (uses it).
+1. Go to **aistudio.google.com** → sign in → **Get API key** → **Create API key**. If asked for a project, choose `JIIM`.
+2. Copy the key.
+3. Go to **vercel.com** → project **jiim** → **Settings** → **Environment Variables** → **Add**:
+   - Key: `GEMINI_API_KEY`
+   - Value: the key
+   - Environments: all three ticked → **Save**
+4. Add one more the same way:
+   - Key: `ALLOWED_EMAIL`
+   - Value: the Gmail address you sign in with (only this account can use the AI)
+5. **Deployments** tab → top deployment → **⋯** → **Redeploy**. New settings only apply after a redeploy.
 
-**Google Cloud**
+Note: on Gemini's free tier, Google may use what is sent to improve its products. JIIM only sends workout numbers, your exercise notes and scan photos you choose to take.
 
-1. Go to console.cloud.google.com and sign in with the Google account you will use in the app.
-2. Top bar → project picker → **New project** → name `overload` → **Create**, then select it.
-3. Search bar → **Google Auth Platform** (older screens call it **OAuth consent screen**) → **Get started**.
-   - App name: `Overload`. Support email: yours. Audience: **External**. Contact email: yours. Agree and **Create**.
-   - Under **Audience**, add your own Gmail address as a **Test user**. (While the app is in "Testing", only test users can sign in. That is what we want: only you.)
-4. **Clients** → **Create client** → Application type **Web application** → Name `Overload`.
-   - Under **Authorized redirect URIs** click **Add URI** and paste: your Supabase Project URL followed by `/auth/v1/callback`
-     e.g. `https://abcd1234.supabase.co/auth/v1/callback`
-   - **Create**. Copy the **Client ID** and **Client secret** into your notes.
+### 4. Install on your phone
 
-**Supabase**
-
-5. Supabase → **Authentication** → **Sign In / Providers** → **Google** → turn it on → paste the Client ID and Client secret → **Save**.
-6. Supabase → **Authentication** → **URL Configuration**:
-   - **Site URL**: your Vercel address, e.g. `https://overload-xyz.vercel.app`
-   - **Redirect URLs** → **Add URL**: the same address with `/**` at the end, e.g. `https://overload-xyz.vercel.app/**` → **Save**.
-
-## 5. Gemini key (AI features)
-
-1. Go to aistudio.google.com → sign in → **Get API key** → **Create API key** (choose the `overload` Google Cloud project if asked).
-2. Copy the key into your notes.
-3. Note: on the free tier Google may use what you send to improve its products. The app only sends workout numbers, your exercise notes and scan photos you take.
-
-## 6. Give the values to Vercel
-
-1. Vercel → your project → **Settings** → **Environment Variables**. Add these five, one by one (Name, then Value, then **Save**):
-
-   | Name | Value |
-   | --- | --- |
-   | `VITE_SUPABASE_URL` | Supabase Project URL |
-   | `VITE_SUPABASE_ANON_KEY` | Supabase anon / publishable key |
-   | `GEMINI_API_KEY` | Gemini key |
-   | `ALLOWED_EMAIL` | the Gmail address you sign in with (only this account can use AI) |
-   | `GEMINI_MODEL` | optional. Leave it out to use `gemini-flash-latest`. If AI ever says the model is not found, set this to a current Flash model name from ai.google.dev/gemini-api/docs/models |
-
-2. Vercel → **Deployments** → the top one → **⋯** → **Redeploy**. (Settings only take effect after a redeploy.)
-
-## 7. Keep the free database awake
-
-Free Supabase projects pause after about a week with no activity. A small scheduled job in the repository pings it every 3 days.
-
-1. GitHub → your repository → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**. Add two:
-   - `SUPABASE_URL` = Supabase Project URL
-   - `SUPABASE_ANON_KEY` = the same anon / publishable key
-2. GitHub → **Actions** tab → if asked, click **I understand my workflows, enable them**. Open **Keep Supabase awake** → **Run workflow** once to test. A green tick means it works.
-
-Even if the database ever pauses, the app keeps working on your phone; sync resumes after you click **Resume project** in Supabase.
-
-## 8. Install on your phone
-
-1. On your Android phone, open your Vercel address in **Chrome** (with internet).
+1. On your Android phone, open **https://jiim-app.vercel.app** in **Chrome** (with internet).
 2. Chrome menu **⋮** → **Install app** (or **Add to home screen** → **Install**).
-3. Open it from the home-screen icon. It opens full screen, like a normal app.
-4. In the app: Dashboard → gear icon (Settings) → **Sign in with Google**.
-5. Test offline: turn on airplane mode, close the app fully (swipe it away), open it again. Log a set. Turn airplane mode off: the dot in Settings turns green when synced.
+3. Open JIIM from the home-screen icon. It opens full screen like a normal app.
+4. Dashboard → gear icon → **Sign in with Google**.
+5. Test offline: turn on airplane mode, swipe the app closed, open it again and log a set. Turn airplane mode off; the dot in Settings turns green once synced.
 
-## 9. On your PC
+### 5. On your PC
 
-Open the same address in Chrome or Edge and sign in with the same Google account. The PC shows a wider layout with a sidebar. Chrome's address bar also has an **Install** icon if you want it as a desktop app.
+Open **https://jiim-app.vercel.app** in Chrome or Edge and sign in with the same Google account. The PC shows a wider layout with a sidebar. The address bar has an **Install** icon if you want it as a desktop app.
 
-## 10. Import your old spreadsheet
+### 6. Optional: keep the database awake
 
-Settings → **Import workout spreadsheet** → pick the file (export it from Google Sheets as **CSV** or **Excel** first). Check the column matches and that **lb** is selected for the weights, match exercise names, then **Import**. Settings → Spreadsheet imports → **Undo** removes an import completely.
+Free Supabase projects pause after about a week with no use. If you train every week, sync alone keeps it awake and you can skip this. For long breaks:
 
-## Backups
+1. **github.com/Moksh-05/JIIM05** → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**. Add two:
+   - `SUPABASE_URL` = `https://yohltnqnwxnmotnjysfg.supabase.co`
+   - `SUPABASE_ANON_KEY` = `sb_publishable_5BFgbK0erAQZ_xNtgS7XOw_jE448t8D`
+2. **Actions** tab → enable workflows if asked → **Keep Supabase awake** → **Run workflow**. A green tick means it works.
 
-Settings → **Back up everything (JSON)** saves a full copy to your phone or PC. **Restore from backup** brings it back. Do this once a month even with sync on.
+The publishable key is designed to be public (it is already inside the app). Never share the `service_role` or secret key.
 
----
+If the database ever does pause, JIIM keeps working on your phone. In Supabase, click **Resume project** and sync carries on.
+
+## Using it
+
+**Import your old spreadsheet.** Settings → **Import workout spreadsheet**. Export the sheet from Google Sheets as CSV or Excel first. Check the columns, make sure **lb** is selected for weights, match the exercise names, then **Import**. Settings → Spreadsheet imports → **Undo** removes a whole import.
+
+**Backups.** Settings → **Back up everything (JSON)** saves a full copy. **Restore from backup** brings it back. Worth doing once a month even with sync on.
 
 ## Troubleshooting
 
 | Problem | Fix |
 | --- | --- |
-| Google sign-in says "access blocked" or "not a test user" | Google Cloud → Google Auth Platform → Audience → add your Gmail as a test user. |
-| After Google sign-in you land on a Supabase or localhost page | Supabase → Authentication → URL Configuration: Site URL and Redirect URLs must be your Vercel address exactly (https, no typos), then try again. |
-| Settings says "Cloud sync is not set up yet" | The two `VITE_SUPABASE_…` variables are missing or misspelled in Vercel, or you did not redeploy after adding them. |
+| Google says "access blocked" or "not a test user" | Google Cloud → Google Auth Platform → Audience → add your Gmail under Test users. |
+| After signing in you land on an error, Supabase or localhost page | Supabase → Authentication → URL Configuration: Site URL and Redirect URLs must be exactly as in step 2.3. |
+| "redirect_uri_mismatch" from Google | The redirect URI in step 1.5 must match exactly, including `https://` and `/auth/v1/callback`. |
 | AI says "This account is not allowed" | `ALLOWED_EMAIL` in Vercel must match the Google account you signed in with. Redeploy after changing it. |
-| AI says "model not found" or another Gemini error | Set `GEMINI_MODEL` in Vercel to a current Flash model name from Google's model list, redeploy. |
-| AI says "Daily AI limit reached" | The free tier has a daily cap. It resets the next day. Logging is unaffected. |
-| Sync shows an error mentioning "records" | The SQL in step 3.3 did not run. Run `supabase/schema.sql` again. |
-| The app does not open offline | Open it once with internet after installing (it needs one online visit to save itself), then try again. |
-| Opens as a browser tab instead of an app | Delete the shortcut and install again from Chrome's menu using **Install app**. |
+| AI says "GEMINI_API_KEY is not set" | Add it in Vercel (step 3.3), then redeploy. |
+| AI says "model not found" | In Vercel add `GEMINI_MODEL` set to a current Flash model name from ai.google.dev/gemini-api/docs/models, then redeploy. |
+| AI says "Daily AI limit reached" | The free tier has a daily cap that resets the next day. Logging is unaffected. |
+| App won't open offline | Open it once with internet after installing (it saves itself on that visit), then try again. |
+| Opens as a browser tab, not an app | Remove the shortcut and install again with Chrome's **Install app**. |

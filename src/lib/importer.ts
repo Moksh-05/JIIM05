@@ -231,7 +231,7 @@ export async function undoImport(batch: string) {
 // ---------- full backup export / import ----------
 
 export async function exportJSON(): Promise<Blob> {
-  const out: Record<string, unknown> = { app: 'overload', version: 1, exportedAt: new Date().toISOString() };
+  const out: Record<string, unknown> = { app: 'jiim', version: 1, exportedAt: new Date().toISOString() };
   for (const name of SYNCED_TABLES) {
     const recs = await (db as any)[name].toArray();
     out[name] = name === 'exercises' ? recs.filter((r: any) => r.source === 'custom' || r.updatedAt > 0) : recs;
@@ -259,7 +259,7 @@ export async function exportCSV(): Promise<Blob> {
 
 export async function importJSON(file: File): Promise<number> {
   const data = JSON.parse(await file.text());
-  if (data.app !== 'overload') throw new Error('This is not an Overload backup file.');
+  if (data.app !== 'jiim') throw new Error('This is not a JIIM backup file.');
   let n = 0;
   for (const name of SYNCED_TABLES) {
     const table = (db as any)[name];

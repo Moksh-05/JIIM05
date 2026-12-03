@@ -11,8 +11,8 @@ export default defineConfig({
       injectRegister: 'script-defer',
       includeAssets: ['icon-192.png', 'icon-512.png', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Overload',
-        short_name: 'Overload',
+        name: 'JIIM',
+        short_name: 'JIIM',
         description: 'Workout log with progressive overload tracking',
         theme_color: '#0a0a0b',
         background_color: '#0a0a0b',

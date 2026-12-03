@@ -35,7 +35,7 @@ function Shell() {
   return (
     <div className={'app' + (wide ? ' wide' : '')}>
       <nav className="sidebar">
-        <div className="brand">Overload</div>
+        <div className="brand">JIIM</div>
         {TABS.map((t) => <NavLink key={t.to} to={t.to} end={t.to === '/'} className={({ isActive }) => (isActive ? 'on' : '')}><Icon name={t.icon} />{t.label}</NavLink>)}
         <NavLink to="/settings" className={({ isActive }) => (isActive ? 'on' : '')}><Icon name="settings" />Settings</NavLink>
         <div style={{ flex: 1 }} />

@@ -1,4 +1,4 @@
--- Overload: cloud backup and sync table.
+-- JIIM: cloud backup and sync table.
 -- Paste this whole file into Supabase > SQL Editor > New query, then click Run.
 
 create table if not exists public.records (

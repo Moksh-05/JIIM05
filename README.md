@@ -1,4 +1,4 @@
-# Overload
+# JIIM
 
 A personal workout log that tells you, set by set, whether you beat last session.
 

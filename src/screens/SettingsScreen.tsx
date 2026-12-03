@@ -67,8 +67,8 @@ export default function SettingsScreen() {
       <div className="list">
         <Link to="/import" className="item"><span className="grow">Import workout spreadsheet</span><Icon name="chev" size={18} /></Link>
         <Link to="/exercises" className="item"><span className="grow">Exercise library</span><Icon name="chev" size={18} /></Link>
-        <button className="item" onClick={async () => download(await exportJSON(), `overload-backup-${stamp}.json`)}><span className="grow">Back up everything (JSON)</span></button>
-        <button className="item" onClick={async () => download(await exportCSV(), `overload-sets-${stamp}.csv`)}><span className="grow">Export sets (CSV, opens in Excel)</span></button>
+        <button className="item" onClick={async () => download(await exportJSON(), `JIIM-backup-${stamp}.json`)}><span className="grow">Back up everything (JSON)</span></button>
+        <button className="item" onClick={async () => download(await exportCSV(), `JIIM-sets-${stamp}.csv`)}><span className="grow">Export sets (CSV, opens in Excel)</span></button>
         <button className="item" onClick={() => fileRef.current?.click()}><span className="grow">Restore from backup</span></button>
       </div>
       <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={async (e) => {
