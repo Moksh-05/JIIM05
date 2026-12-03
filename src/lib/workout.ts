@@ -15,7 +15,7 @@ export async function startSession(template: Template | null, date?: number): Pr
   const startedAt = date ?? Date.now();
   const s = await save<Partial<Session>>('sessions', {
     name: template?.name ?? (date ? 'Past workout' : 'Workout'),
-    templateId: template?.id ?? null,
+    templateId: template?.id || null,
     startedAt,
     endedAt: date ? startedAt + 3600000 : null,
     source: date ? 'backfill' : 'live',
@@ -129,4 +129,16 @@ export async function toggleSuperset(x: SessionExercise) {
   await patch('sx', x.id, { group: g });
   await patch('sx', next.id, { group: g });
   return true;
+}
+
+/** Start a new live workout with the same exercises and set counts as a past one. */
+export async function repeatSession(sessionId: string): Promise<string> {
+  const src = (await db.sessions.get(sessionId))!;
+  const sxs = (await db.sx.where('sessionId').equals(sessionId).toArray()).filter((x) => !x.deleted).sort((a, b) => a.order - b.order);
+  const items = [];
+  for (const x of sxs) {
+    const n = (await db.sets.where('sxId').equals(x.id).toArray()).filter((w) => !w.deleted && w.kind === 'working').length;
+    items.push({ exerciseId: x.exerciseId, sets: n || 3, restSec: x.restSec });
+  }
+  return startSession({ id: src.templateId ?? undefined, name: src.name, items } as Template);
 }

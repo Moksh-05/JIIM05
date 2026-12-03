@@ -24,7 +24,7 @@ const ImportScreen = lazy(() => import('./screens/ImportScreen'));
 const TABS = [
   { to: '/', icon: 'home', label: 'Dashboard' },
   { to: '/train', icon: 'train', label: 'Train' },
-  { to: '/ai', icon: 'spark', label: 'Coach' },
+  { to: '/ai', icon: 'chat', label: 'Coach' },
   { to: '/cali', icon: 'cali', label: 'Calisthenics' },
   { to: '/profile', icon: 'user', label: 'Profile' },
 ];

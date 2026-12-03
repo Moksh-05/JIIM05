@@ -6,7 +6,7 @@ import { overload, RANGES, VERDICT_LABEL, type ExerciseOverload } from '../lib/p
 import { useSettings } from '../lib/settings';
 import { fmtDate } from '../lib/stats';
 import { fmtW } from '../lib/units';
-import { useRange, verdictChip } from './Dashboard';
+import { useRange } from './Dashboard';
 
 export default function OverloadScreen() {
   const st = useSettings();
@@ -36,7 +36,7 @@ export default function OverloadScreen() {
 
   return (
     <div className="main">
-      <TopBar back title="Progressive overload" sub={`Best set now compared with the start of the period (since ${fmtDate(ov.from, { day: 'numeric', month: 'short', year: 'numeric' })})`} />
+      <TopBar back title="Progressive overload" sub={`Best set now against your best set on ${fmtDate(ov.from, { day: 'numeric', month: 'short', year: 'numeric' })}`} />
       <div style={{ margin: '0 0 12px' }}><Seg value={range} onChange={setRange} options={RANGES} /></div>
       {ov.stalled.length > 0 && (
         <>
@@ -49,7 +49,7 @@ export default function OverloadScreen() {
         <div key={g.group}>
           <div className="section-title row between" style={{ flexWrap: 'nowrap' }}>
             <span>{g.group}</span>
-            <span className={'chip ' + verdictChip(g.verdict)}>{VERDICT_LABEL[g.verdict]}{g.total ? ` · ${g.up} of ${g.total}` : ''}</span>
+            <span className="row" style={{ gap: 10 }}>{g.total ? <span className="xs faint num">{g.up}/{g.total}</span> : null}<span className={'ov-label ' + g.verdict} style={{ minWidth: 0 }}>{VERDICT_LABEL[g.verdict]}</span></span>
           </div>
           <div className="list">{g.exercises.map((x) => <Row key={x.ex.id} x={x} />)}</div>
         </div>

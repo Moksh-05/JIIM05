@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { AiText, Icon, TopBar } from '../components/ui';
+import { AiText, TopBar } from '../components/ui';
 import { callAI } from '../lib/ai';
 import { db, save, type Effort, type WSet } from '../lib/db';
 import { bySession, STATUS_LABEL, working, type Status } from '../lib/progression';
@@ -81,7 +81,7 @@ export default function SummaryScreen() {
         ))}
       </div>
       <div className="card">
-        <h3><Icon name="spark" size={16} /> Coach review</h3>
+        <h3>Coach review</h3>
         {note ? <><div className="tag-ai">AI-generated</div><AiText text={note.text} /></> : <div className="small muted">Get an AI review of this workout: what progressed, what stalled and why, and targets for next time. Needs internet.</div>}
         {err && <div className="small down" style={{ marginTop: 8 }}>{err}</div>}
         <button className="btn block" style={{ marginTop: 12 }} onClick={runAI} disabled={busy}>{busy ? 'Reviewing…' : note ? 'Review again' : 'Review this workout'}</button>

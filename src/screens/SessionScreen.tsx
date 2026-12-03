@@ -3,7 +3,7 @@ import { memo, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ExercisePicker } from '../components/ExercisePicker';
 import { startRest, stopRest } from '../components/RestTimer';
-import { Icon, Menu, Seg, Sheet, toast, TopBar } from '../components/ui';
+import { Icon, Menu, Sheet, toast, TopBar } from '../components/ui';
 import { db, patch, remove, type Effort, type Exercise, type SessionExercise, type Unit, type WSet } from '../lib/db';
 import { compareSet, working } from '../lib/progression';
 import { useSettings } from '../lib/settings';
@@ -66,7 +66,7 @@ export default function SessionScreen() {
       <TopBar
         back
         title={session.name}
-        sub={live ? <>In progress · <Elapsed from={session.startedAt} /></> : new Date(session.startedAt).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + (session.source !== 'live' ? ` · ${session.source === 'import' ? 'imported' : 'added later'}` : '')}
+        sub={live ? <>In progress · <Elapsed from={session.startedAt} /></> : new Date(session.startedAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) + (session.source === 'import' ? ', imported' : session.source === 'backfill' ? ', added later' : '')}
         right={<>
           <button className="icon-btn" onClick={() => setMenu(true)} aria-label="Workout options"><Icon name="more" /></button>
           {live ? <button className="btn primary sm" onClick={finish}>Finish</button> : <Link className="btn sm" to={`/session/${id}/summary`}>Summary</Link>}
@@ -119,7 +119,7 @@ const ExerciseBlock = memo(function ExerciseBlock({ x, sets, startedAt, live, gr
         <Link to={`/exercise/${ex.id}`} className="name ellipsis">{ex.name}</Link>
         {x.group && <span className="group-tag">Superset</span>}
         {ex.type !== 'hold' || sets.some((s) => s.weightKg) ? (
-          <Seg value={x.unit} onChange={(u: Unit) => patch('sx', x.id, { unit: u })} options={[{ v: 'kg', l: 'kg' }, { v: 'lb', l: 'lb' }]} />
+          <button className="unit-toggle" onClick={() => patch('sx', x.id, { unit: (x.unit === 'kg' ? 'lb' : 'kg') as Unit })} aria-label={`Switch to ${x.unit === 'kg' ? 'lb' : 'kg'}`}>{x.unit}</button>
         ) : null}
         <button className="icon-btn" onClick={() => setMenu(true)} aria-label="Exercise options"><Icon name="more" /></button>
       </div>

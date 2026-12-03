@@ -45,7 +45,6 @@ export default function AIScreen() {
 
       {msgs.length === 0 && (
         <div className="chat-empty">
-          <span className="badge blue" style={{ width: 44, height: 44, borderRadius: 14 }}><Icon name="spark" size={22} /></span>
           <p className="small muted">The coach reads your logged workouts, PRs and body measurements before it answers. Answers are AI-generated and need internet.</p>
           <div className="suggest">
             {SUGGESTIONS.map((s) => <button key={s} className="suggest-btn" onClick={() => send(s)}>{s}</button>)}

@@ -24,7 +24,7 @@ export function Calendar({ year, month, days }: { year: number; month: number; d
         const cls = ['cal-d', n && !outside ? 'on' : '', t === t0 ? 'today' : '', t > t0 ? 'future' : '', outside ? 'outside' : ''].join(' ');
         return (
           <div key={t} className={cls} title={outside ? undefined : `${d.toLocaleDateString()}${n ? `: ${n} workout${n > 1 ? 's' : ''}` : ''}`}>
-            {outside ? '' : d.getDate()}
+            {outside ? '' : <span>{d.getDate()}</span>}
           </div>
         );
       })}

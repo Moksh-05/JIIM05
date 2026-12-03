@@ -1,6 +1,7 @@
 import { db, type Exercise, type ExType } from './db';
 
-const LIB_VERSION = 2;
+const LIB_VERSION = 3;
+const HOLD = /(plank|l-sit|dead hang|handstand hold|wall sit|hollow hold|front lever hold|isometric)/i;
 const CALI = /(pull-?up|pullup|chin|dip(s)?\b|push-?up|pushup|muscle-?up|dead hang|l-sit|plank|handstand|pistol|front lever|back lever|planche)/i;
 
 export const isCalisthenicsName = (n: string) => CALI.test(n);
@@ -16,11 +17,14 @@ export async function ensureLibrary() {
   if (v?.value === LIB_VERSION) return;
   const res = await fetch('/exercises.json');
   const raw: Raw[] = await res.json();
-  const existing = new Set(await db.exercises.where('source').equals('library').primaryKeys());
+  // older versions stored timed holds as rep exercises: fix the ones you never edited
+  const old = await db.exercises.where('source').equals('library').toArray();
+  for (const e of old) if (e.updatedAt === 0 && HOLD.test(e.name) && e.type !== 'hold') await db.exercises.update(e.id, { type: 'hold', calisthenics: 1 });
+  const existing = new Set(old.map((e) => e.id));
   const recs: Exercise[] = raw
     .filter((r) => !existing.has(r.id))
     .map((r) => {
-      const type: ExType = r.type ?? (r.equipment === 'body only' && r.category !== 'cardio' ? 'bodyweight' : 'weight');
+      const type: ExType = r.type ?? (HOLD.test(r.name) ? 'hold' : r.equipment === 'body only' && r.category !== 'cardio' ? 'bodyweight' : 'weight');
       return {
         id: r.id, name: r.name, type, equipment: r.equipment, primary: r.primary, secondary: r.secondary,
         source: 'library', calisthenics: type !== 'weight' && CALI.test(r.name) ? 1 : 0, archived: 0,

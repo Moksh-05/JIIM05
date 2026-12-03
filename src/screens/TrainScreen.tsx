@@ -5,7 +5,8 @@ import { ExercisePicker } from '../components/ExercisePicker';
 import { Icon, Menu, Sheet, TopBar } from '../components/ui';
 import { db, patch, remove, save, type Template } from '../lib/db';
 import { fmtDate } from '../lib/stats';
-import { activeSession, startSession } from '../lib/workout';
+import { activeSession, repeatSession, startSession } from '../lib/workout';
+import { liveSessions } from '../lib/stats';
 import { dateInput } from './SessionScreen';
 
 export default function TrainScreen() {
@@ -17,6 +18,10 @@ export default function TrainScreen() {
     const m = new Map<string, number>();
     for (const s of await db.sessions.toArray()) if (!s.deleted && s.templateId) m.set(s.templateId, Math.max(m.get(s.templateId) ?? 0, s.startedAt));
     return m;
+  }, []);
+  const recent = useLiveQuery(async () => {
+    const seen = new Set<string>();
+    return (await liveSessions()).filter((s) => s.endedAt).reverse().filter((s) => (seen.has(s.name) ? false : (seen.add(s.name), true))).slice(0, 5);
   }, []);
   const [past, setPast] = useState(false);
   const [pastDate, setPastDate] = useState(() => dateInput(Date.now() - 86400000));
@@ -46,12 +51,12 @@ export default function TrainScreen() {
       {active && (
         <Link to={`/session/${active.id}`} className="banner"><Icon name="timer" size={20} /><span className="grow">Resume {active.name}</span><Icon name="chev" size={18} /></Link>
       )}
-      <div className="row" style={{ gap: 10, marginBottom: 6 }}>
+      <div className="row" style={{ gap: 8, marginBottom: 4 }}>
         <button className="btn primary grow" onClick={() => start(null)}>{active ? 'Resume workout' : 'Start empty workout'}</button>
-        <button className="btn" onClick={() => setPast(true)}>Add past</button>
+        <button className="btn" onClick={() => setPast(true)}>Log a past one</button>
       </div>
-      <div className="section-title row between"><span>Workouts</span><button className="accent small" onClick={newTemplate}>+ New</button></div>
-      {templates?.length === 0 && <div className="card flat small muted">No saved workouts yet. Tap “+ New” to build one, e.g. Shoulders + Biceps, or save any finished workout as a template from its menu.</div>}
+      <div className="section-title"><span>Saved workouts</span><button className="link" onClick={newTemplate}>New</button></div>
+      {templates?.length === 0 && <div className="small muted" style={{ padding: '0 2px 8px' }}>Build a workout you repeat, like Shoulders + Biceps. Its weights fill in from last time.</div>}
       <div className="list">
         {templates?.map((t) => (
           <div key={t.id} className="item" style={{ cursor: 'default' }}>
@@ -65,6 +70,22 @@ export default function TrainScreen() {
           </div>
         ))}
       </div>
+      {recent && recent.length > 0 && (
+        <>
+          <div className="section-title"><span>Repeat a recent workout</span></div>
+          <div className="list">
+            {recent.map((r) => (
+              <div key={r.id} className="item">
+                <div className="grow">
+                  <div className="ellipsis" style={{ fontWeight: 560 }}>{r.name}</div>
+                  <div className="xs muted">{fmtDate(r.startedAt, { weekday: 'short', day: 'numeric', month: 'short' })}</div>
+                </div>
+                <button className="btn sm" onClick={async () => nav(active ? `/session/${active.id}` : `/session/${await repeatSession(r.id)}`)}>Start</button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
       <Menu open={!!menuFor} onClose={() => setMenuFor(null)} items={menuFor ? [
         { label: 'Edit', onClick: () => nav(`/template/${menuFor.id}`) },
         { label: 'Duplicate', onClick: () => save('templates', { name: menuFor.name + ' copy', items: menuFor.items, order: templates?.length ?? 0 }) },

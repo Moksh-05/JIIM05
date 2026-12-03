@@ -186,5 +186,7 @@ export async function strengthTrend(r: Range): Promise<{ points: { t: number; v:
     const last = points[points.length - 1];
     if (last && dayKey(last.t) === dayKey(e.t)) last.v = v; else points.push({ t: e.t, v });
   }
+  // anchor the line at 0% on the first day of the period so a single session still draws a trend
+  if (points.length && points[0].t > from) points.unshift({ t: from, v: 0 });
   return { points, now: points.length ? points[points.length - 1].v : null, exercises: cur.size, from };
 }
