@@ -7,7 +7,9 @@ import { ensureLibrary } from './lib/library';
 import { setBodyKg } from './lib/progression';
 import { latestBodyKg } from './lib/stats';
 import { startSyncLoop } from './lib/sync';
+import AIScreen from './screens/AIScreen';
 import BodyScreen from './screens/BodyScreen';
+import OverloadScreen from './screens/OverloadScreen';
 import CaliScreen from './screens/CaliScreen';
 import Dashboard from './screens/Dashboard';
 import { ExerciseDetail, ExercisesScreen } from './screens/ExerciseScreens';
@@ -22,9 +24,9 @@ const ImportScreen = lazy(() => import('./screens/ImportScreen'));
 const TABS = [
   { to: '/', icon: 'home', label: 'Dashboard' },
   { to: '/train', icon: 'train', label: 'Train' },
-  { to: '/history', icon: 'history', label: 'History' },
+  { to: '/ai', icon: 'spark', label: 'Coach' },
   { to: '/cali', icon: 'cali', label: 'Calisthenics' },
-  { to: '/body', icon: 'body', label: 'Body' },
+  { to: '/profile', icon: 'user', label: 'Profile' },
 ];
 
 function Shell() {
@@ -38,7 +40,6 @@ function Shell() {
       <nav className="sidebar">
         <div className="brand"><Logo size={15} /></div>
         {TABS.map((t) => <NavLink key={t.to} to={t.to} end={t.to === '/'} className={({ isActive }) => (isActive ? 'on' : '')}><Icon name={t.icon} />{t.label}</NavLink>)}
-        <NavLink to="/settings" className={({ isActive }) => (isActive ? 'on' : '')}><Icon name="settings" />Settings</NavLink>
         <div style={{ flex: 1 }} />
         <div className="xs muted row" style={{ padding: '0 12px', gap: 8 }}><span className={'sync-dot ' + sync.state} />{sync.state === 'synced' ? 'Synced' : sync.state === 'off' ? 'Local only' : sync.state === 'signed-out' ? 'Not signed in' : sync.state}</div>
       </nav>
@@ -51,6 +52,9 @@ function Shell() {
         <Route path="/history" element={<HistoryScreen />} />
         <Route path="/cali" element={<CaliScreen />} />
         <Route path="/body" element={<BodyScreen />} />
+        <Route path="/profile" element={<BodyScreen />} />
+        <Route path="/ai" element={<AIScreen />} />
+        <Route path="/overload" element={<OverloadScreen />} />
         <Route path="/exercises" element={<ExercisesScreen />} />
         <Route path="/exercise/:id" element={<ExerciseDetail />} />
         <Route path="/settings" element={<SettingsScreen />} />

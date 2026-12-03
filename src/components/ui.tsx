@@ -6,6 +6,7 @@ const P: Record<string, ReactNode> = {
   train: <><rect x="5.2" y="6" width="3.2" height="12" rx="1" /><rect x="15.6" y="6" width="3.2" height="12" rx="1" /><path d="M2.5 9.5v5M21.5 9.5v5M8.4 12h7.2" /></>,
   history: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>,
   cali: <><path d="M4 4h16M8 4v4a4 4 0 0 0 8 0V4M12 12v8M9 20h6" /></>,
+  user: <><circle cx="12" cy="8.5" r="3.8" /><path d="M4.5 20c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5" /></>,
   body: <><path d="M5 19l3-14h8l3 14M8.6 12h6.8" /></>,
   settings: <><circle cx="12" cy="12" r="3" /><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" /></>,
   plus: <><path d="M12 5v14M5 12h14" /></>,

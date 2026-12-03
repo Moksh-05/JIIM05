@@ -6,6 +6,7 @@ export interface Settings {
   restOn: boolean;
   restSec: number;
   cards: { id: string; on: boolean }[];
+  weeklyGoal: number;
 }
 
 export const CARD_NAMES: Record<string, string> = {
@@ -23,6 +24,7 @@ export const DEFAULTS: Settings = {
   restOn: true,
   restSec: 120,
   cards: Object.keys(CARD_NAMES).map((id) => ({ id, on: true })),
+  weeklyGoal: 4,
 };
 
 export function useSettings(): Settings {

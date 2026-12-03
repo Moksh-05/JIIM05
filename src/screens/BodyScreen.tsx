@@ -1,5 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { getAuth } from '../lib/sync';
 import { TrendChart } from '../components/charts';
 import { Icon, Seg, Sheet, toast, TopBar } from '../components/ui';
 import { callAI, photoToBase64 } from '../lib/ai';
@@ -22,6 +24,7 @@ const FIELDS: { k: keyof Metric; l: string; u: string }[] = [
 type Conf = Record<string, 'high' | 'medium' | 'low'>;
 
 export default function BodyScreen() {
+  const email = useLiveQuery(async () => (await getAuth())?.user.email ?? null, []);
   const st = useSettings();
   const metrics = useLiveQuery(async () => (await db.metrics.orderBy('date').toArray()).filter((m) => !m.deleted), []);
   const [field, setField] = useState<keyof Metric>('weightKg');
@@ -69,11 +72,16 @@ export default function BodyScreen() {
 
   return (
     <div className="main">
-      <TopBar title="Body" right={<>
+      <TopBar title="Profile" sub={email ?? 'Not signed in'} right={<>
         <button className="icon-btn" onClick={() => fileRef.current?.click()} aria-label="Scan printout" disabled={busy}><Icon name="camera" /></button>
         <button className="btn sm primary" onClick={() => { setConf({}); setPhoto(null); setForm({ date: Date.now(), source: 'manual' }); }}>Log</button>
       </>} />
       <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { onPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+      <div className="list">
+        <Link to="/history" className="item"><Icon name="history" size={20} /><span className="grow">Workout history</span><Icon name="chev" size={18} /></Link>
+        <Link to="/settings" className="item"><Icon name="settings" size={20} /><span className="grow">Settings</span><span className="xs muted">Account, units, data</span><Icon name="chev" size={18} /></Link>
+      </div>
+      <div className="section-title">Body</div>
       {busy && <div className="banner">Reading the scan printout…</div>}
       <div className="card">
         <div className="row between">
