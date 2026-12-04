@@ -13,13 +13,16 @@ import { GoalSheet } from './ExerciseScreens';
 const PINNED = ['Pull-Up', 'Neutral-Grip Pull-Up', 'Chin-Up', 'Dip', 'Push-Up', 'Diamond Push-Up'];
 
 export async function caliData() {
-  const exs = (await db.exercises.where('calisthenics').equals(1).toArray()).filter((e) => !e.deleted);
+  const exs = (await db.exercises.toArray()).filter((e) => !e.deleted);
   const goals = (await db.goals.toArray()).filter((g) => !g.deleted);
   const out: { ex: Exercise; sets: WSet[]; goals: Goal[] }[] = [];
   for (const ex of exs) {
     const sets = (await db.sets.where('exerciseId').equals(ex.id).toArray()).filter((s) => !s.deleted && s.done);
     const g = goals.filter((x) => x.exerciseId === ex.id);
-    if (sets.length || g.length || PINNED.includes(ex.name)) out.push({ ex, sets, goals: g });
+    // Bodyweight and hold exercises belong here even when the calisthenics flag was never set,
+    // so logged reps from Train always show up as PRs.
+    const isCali = ex.calisthenics === 1 || (ex.type !== 'weight' && sets.length > 0);
+    if (isCali && (sets.length || g.length || PINNED.includes(ex.name))) out.push({ ex, sets, goals: g });
   }
   return out.sort((a, b) => Math.max(0, ...b.sets.map((s) => s.date)) - Math.max(0, ...a.sets.map((s) => s.date)) || PINNED.indexOf(a.ex.name) - PINNED.indexOf(b.ex.name));
 }
