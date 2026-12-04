@@ -28,10 +28,10 @@ export function TrendChart({ data, height = 180, fmt, dots = true, name = 'Value
         <CartesianGrid vertical={false} strokeDasharray="0" />
         <XAxis dataKey="t" type="number" scale="time" domain={['dataMin', 'dataMax']} tickFormatter={tickDate} tickLine={false} axisLine={false} minTickGap={36} />
         <YAxis domain={['auto', 'auto']} tickLine={false} axisLine={false} width={44} tickFormatter={(v) => (fmt ? fmt(v) : String(Math.round(v * 10) / 10))} />
-        <Tooltip content={<Tip fmt={fmt} />} cursor={{ stroke: 'var(--s3)' }} />
-        {dots && <Scatter dataKey="v" name={name} fill={hasAvg ? 'var(--faint)' : 'var(--accent)'} r={hasAvg ? 2.5 : 3.5} isAnimationActive={false} />}
-        {hasAvg && <Line dataKey="avg" name={trendName} stroke="var(--accent)" strokeWidth={2.2} dot={false} type="monotone" isAnimationActive={false} />}
-        {!hasAvg && <Line dataKey="v" name={name} stroke="var(--accent)" strokeWidth={2} dot={false} type="monotone" isAnimationActive={false} />}
+        <Tooltip content={<Tip fmt={fmt} />} cursor={{ stroke: 'var(--l3)' }} />
+        {dots && <Scatter dataKey="v" name={name} fill={hasAvg ? 'var(--faint)' : 'var(--ember)'} r={hasAvg ? 2.5 : 3.5} isAnimationActive={false} />}
+        {hasAvg && <Line dataKey="avg" name={trendName} stroke="var(--ember)" strokeWidth={2.2} dot={false} type="monotone" isAnimationActive={false} />}
+        {!hasAvg && <Line dataKey="v" name={name} stroke="var(--ember)" strokeWidth={2} dot={false} type="monotone" isAnimationActive={false} />}
       </ComposedChart>
     </ResponsiveContainer>
   );
@@ -45,8 +45,8 @@ export function WeekBars({ data, height = 160, fmt, max }: { data: { t: number; 
         <CartesianGrid vertical={false} />
         <XAxis dataKey="t" tickFormatter={tickDate} tickLine={false} axisLine={false} minTickGap={24} />
         <YAxis tickLine={false} axisLine={false} width={44} domain={[0, max ?? 'auto']} tickFormatter={(v) => (fmt ? fmt(v) : String(v))} />
-        <Tooltip content={<Tip fmt={fmt} />} cursor={{ fill: 'var(--s2)' }} />
-        <Bar dataKey="v" name="Week" fill="var(--accent)" radius={[5, 5, 0, 0]} maxBarSize={28} isAnimationActive={false} />
+        <Tooltip content={<Tip fmt={fmt} />} cursor={{ fill: 'var(--l2)' }} />
+        <Bar dataKey="v" name="Week" fill="var(--ember)" radius={[5, 5, 0, 0]} maxBarSize={28} isAnimationActive={false} />
       </BarChart>
     </ResponsiveContainer>
   );
@@ -62,17 +62,17 @@ export function PercentArea({ data, height = 190 }: { data: { t: number; v: numb
     <ResponsiveContainer width="100%" height={height}>
       <AreaChart data={data} margin={{ top: 8, right: 6, bottom: 0, left: 0 }}>
         <defs>
-          <linearGradient id="strengthFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--blue)" stopOpacity={0.35} />
-            <stop offset="100%" stopColor="var(--blue)" stopOpacity={0} />
+          <linearGradient id="emberFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--ember)" stopOpacity={0.35} />
+            <stop offset="100%" stopColor="var(--ember)" stopOpacity={0} />
           </linearGradient>
         </defs>
         <CartesianGrid vertical={false} />
         <XAxis dataKey="t" type="number" scale="time" domain={['dataMin', 'dataMax']} tickFormatter={tickDate} tickLine={false} axisLine={false} minTickGap={36} />
         <YAxis domain={[Math.floor(min - pad), Math.ceil(max + pad)]} tickLine={false} axisLine={false} width={44} tickFormatter={(v) => `${v > 0 ? '+' : ''}${v}%`} />
-        <ReferenceLine y={0} stroke="var(--s3)" strokeDasharray="4 4" />
-        <Tooltip content={<Tip fmt={(n: number) => `${n > 0 ? '+' : ''}${n}%`} />} cursor={{ stroke: 'var(--s3)' }} />
-        <Area dataKey="v" name="Strength" type="monotone" stroke="var(--blue)" strokeWidth={2.4} fill="url(#strengthFill)" dot={false} activeDot={{ r: 4, fill: 'var(--blue)', stroke: 'var(--bg)', strokeWidth: 2 }} isAnimationActive={false} />
+        <ReferenceLine y={0} stroke="var(--hair-strong)" strokeDasharray="3 5" />
+        <Tooltip content={<Tip fmt={(n: number) => `${n > 0 ? '+' : ''}${n}%`} />} cursor={{ stroke: 'var(--l3)' }} />
+        <Area dataKey="v" name="Strength" type="monotone" stroke="var(--ember)" strokeWidth={2.6} fill="url(#emberFill)" dot={false} activeDot={{ r: 4, fill: 'var(--ember)', stroke: 'var(--bg)', strokeWidth: 2 }} isAnimationActive={false} />
       </AreaChart>
     </ResponsiveContainer>
   );

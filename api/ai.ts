@@ -2,7 +2,8 @@
 // Env vars (Vercel > Project > Settings > Environment Variables):
 //   GEMINI_API_KEY   from Google AI Studio
 //   GEMINI_MODEL     optional, defaults to gemini-flash-latest
-//   ALLOWED_EMAIL    your Google email; nobody else can use the AI
+//   AI_DAILY_LIMIT   optional, AI requests per person per day (default 40)
+//   ALLOWED_EMAILS   optional, comma-separated allowlist. Unset = any signed-in account.
 //   VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY  (same values the app uses)
 
 const SYSTEM = `You are a precise, practical strength coach reviewing one person's training log.
@@ -43,7 +44,6 @@ const json = (status: number, body: unknown) =>
 export async function POST(request: Request): Promise<Response> {
   const env = process.env;
   if (!env.GEMINI_API_KEY) return json(500, { error: 'GEMINI_API_KEY is not set on the server.' });
-  if (!env.ALLOWED_EMAIL) return json(500, { error: 'ALLOWED_EMAIL is not set on the server.' });
 
   // verify the caller is the signed-in owner
   const token = (request.headers.get('authorization') ?? '').replace(/^Bearer /, '');
@@ -52,8 +52,24 @@ export async function POST(request: Request): Promise<Response> {
     headers: { apikey: env.VITE_SUPABASE_ANON_KEY ?? '', authorization: `Bearer ${token}` },
   });
   const user = u.ok ? await u.json() : null;
-  if (!user?.email || user.email.toLowerCase() !== env.ALLOWED_EMAIL.toLowerCase())
+  if (!user?.id) return json(401, { error: 'Sign in again to use AI features.' });
+
+  // optional allowlist; unset means every signed-in account may use the coach
+  const allow = (env.ALLOWED_EMAILS ?? env.ALLOWED_EMAIL ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+  if (allow.length && !allow.includes((user.email ?? '').toLowerCase()))
     return json(403, { error: 'This account is not allowed to use AI features.' });
+
+  // fair-use cap per person per day, counted in the database so it works across devices
+  const limit = Number(env.AI_DAILY_LIMIT ?? 40);
+  const q = await fetch(`${env.VITE_SUPABASE_URL}/rest/v1/rpc/ai_use`, {
+    method: 'POST',
+    headers: { apikey: env.VITE_SUPABASE_ANON_KEY ?? '', authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ max_per_day: limit }),
+  });
+  if (q.ok) {
+    const used = Number(await q.json());
+    if (used < 0) return json(429, { error: `You have used today's ${limit} AI requests. It resets tomorrow.` });
+  }
 
   let body: { task: string; data?: unknown; image?: { mime: string; base64: string }; messages?: { role: 'user' | 'model'; text: string }[] };
   try { body = await request.json(); } catch { return json(400, { error: 'Bad request.' }); }

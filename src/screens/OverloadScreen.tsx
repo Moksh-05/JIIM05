@@ -39,20 +39,20 @@ export default function OverloadScreen() {
       <TopBar back title="Progressive overload" sub={`Best set now against your best set on ${fmtDate(ov.from, { day: 'numeric', month: 'short', year: 'numeric' })}`} />
       <div style={{ margin: '0 0 12px' }}><Seg value={range} onChange={setRange} options={RANGES} /></div>
       {ov.stalled.length > 0 && (
-        <>
-          <div className="section-title">Stalled<span className="note">No progress in the last 3 sessions</span></div>
+        <section className="section">
+          <div className="section-title"><span>Stalled</span><span className="note">No progress in 3 sessions</span></div>
           <div className="list">{ov.stalled.map((x) => <Row key={x.ex.id} x={x} />)}</div>
-        </>
+        </section>
       )}
       {groups.length === 0 && <div className="empty"><div className="t">Nothing to compare yet</div>Log the same exercise in two sessions and it shows up here.</div>}
       {groups.map((g) => (
-        <div key={g.group}>
-          <div className="section-title row between" style={{ flexWrap: 'nowrap' }}>
+        <section key={g.group} className="section">
+          <div className="section-title" style={{ flexWrap: 'nowrap' }}>
             <span>{g.group}</span>
             <span className="row" style={{ gap: 10 }}>{g.total ? <span className="xs faint num">{g.up}/{g.total}</span> : null}<span className={'ov-label ' + g.verdict} style={{ minWidth: 0 }}>{VERDICT_LABEL[g.verdict]}</span></span>
           </div>
           <div className="list">{g.exercises.map((x) => <Row key={x.ex.id} x={x} />)}</div>
-        </div>
+        </section>
       ))}
     </div>
   );

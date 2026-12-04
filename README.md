@@ -11,7 +11,20 @@ A personal workout log that tells you, set by set, whether you beat last session
 - Spreadsheet import (CSV / Excel), JSON backup, CSV export
 - Google sign-in and sync through Supabase; AI reviews through Gemini (key kept server-side)
 
-Setup: see [SETUP.md](SETUP.md).
+- Multiple accounts: anyone can sign in with Google and gets a private log of their own
+- Installs to the home screen, updates itself, and is ready to wrap for the Play Store
+
+Setup: see [SETUP.md](SETUP.md). Play Store: see [PLAY_STORE.md](PLAY_STORE.md).
+
+## Design
+
+Dark-first, built around one accent. Depth comes from tonal elevation (page →
+group → control → raised), because shadows do not read on a dark canvas. Ember
+marks anything interactive or achieved; green and red are reserved for "better
+than last session" and "worse", so colour never decorates. Archivo throughout,
+using its width axis deliberately: condensed for scoreboard numbers, normal for
+reading, wide only in the wordmark. Icons are drawn for this app on one 24px
+grid, with solid weights for the active tab.
 
 ## Development
 

@@ -1,36 +1,55 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { readFileSync } from 'node:fs';
+
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+const commit = (process.env.VERCEL_GIT_COMMIT_SHA ?? '').slice(0, 7);
+const version = commit ? `${pkg.version}+${commit}` : `${pkg.version}-dev`;
 
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(version),
+    __BUILD_DATE__: JSON.stringify(new Date().toISOString()),
+  },
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
-      // a separate tiny script registers the service worker, so it still registers if the app code crashes
+      // ask before swapping versions: a silent reload mid-workout could lose an unsaved set
+      registerType: 'prompt',
       injectRegister: 'script-defer',
-      includeAssets: ['icon-192.png', 'icon-512.png', 'apple-touch-icon.png'],
+      includeAssets: ['icon-192.png', 'icon-512.png', 'apple-touch-icon.png', '.well-known/assetlinks.json'],
       manifest: {
-        name: 'JIIM',
+        id: '/',
+        name: 'JIIM — Strength Log',
         short_name: 'JIIM',
-        description: 'Workout log with progressive overload tracking',
-        theme_color: '#0a0a0b',
-        background_color: '#0a0a0b',
+        description: 'Log every set and see, lift by lift, whether you are beating last session.',
+        lang: 'en',
+        dir: 'ltr',
+        theme_color: '#0c0d10',
+        background_color: '#0c0d10',
         display: 'standalone',
+        display_override: ['standalone', 'minimal-ui'],
         orientation: 'portrait',
         start_url: '/',
         scope: '/',
+        categories: ['health', 'fitness', 'sports', 'lifestyle'],
         icons: [
-          { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
           { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+        shortcuts: [
+          { name: 'Start a workout', short_name: 'Train', url: '/#/train', icons: [{ src: 'icon-192.png', sizes: '192x192' }] },
+          { name: 'Ask the coach', short_name: 'Coach', url: '/#/ai', icons: [{ src: 'icon-192.png', sizes: '192x192' }] },
+          { name: 'Log body weight', short_name: 'Body', url: '/#/profile', icons: [{ src: 'icon-192.png', sizes: '192x192' }] },
         ],
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,svg,woff2,json}'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/\.well-known\//],
         cleanupOutdatedCaches: true,
         runtimeCaching: [
           {

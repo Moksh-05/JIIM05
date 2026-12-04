@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { HashRouter, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { RestTimer } from './components/RestTimer';
+import { UpdateGate } from './components/UpdateGate';
 import { Logo } from './components/Brand';
 import { Icon, ToastHost, useWide } from './components/ui';
 import { ensureLibrary } from './lib/library';
@@ -22,11 +23,11 @@ import TrainScreen, { TemplateScreen } from './screens/TrainScreen';
 const ImportScreen = lazy(() => import('./screens/ImportScreen'));
 
 const TABS = [
-  { to: '/', icon: 'home', label: 'Dashboard' },
+  { to: '/', icon: 'dash', label: 'Dashboard' },
   { to: '/train', icon: 'train', label: 'Train' },
-  { to: '/ai', icon: 'chat', label: 'Coach' },
+  { to: '/ai', icon: 'coach', label: 'Coach' },
   { to: '/cali', icon: 'cali', label: 'Calisthenics' },
-  { to: '/profile', icon: 'user', label: 'Profile' },
+  { to: '/profile', icon: 'profile', label: 'Profile' },
 ];
 
 function Shell() {
@@ -39,7 +40,11 @@ function Shell() {
     <div className={'app' + (wide ? ' wide' : '')}>
       <nav className="sidebar">
         <div className="brand"><Logo size={15} /></div>
-        {TABS.map((t) => <NavLink key={t.to} to={t.to} end={t.to === '/'} className={({ isActive }) => (isActive ? 'on' : '')}><Icon name={t.icon} />{t.label}</NavLink>)}
+        {TABS.map((t) => (
+          <NavLink key={t.to} to={t.to} end={t.to === '/'} className={({ isActive }) => (isActive ? 'on' : '')}>
+            {({ isActive }) => <><Icon name={t.icon} solid={isActive} />{t.label}</>}
+          </NavLink>
+        ))}
         <div style={{ flex: 1 }} />
         <div className="xs muted row" style={{ padding: '0 12px', gap: 8 }}><span className={'sync-dot ' + sync.state} />{sync.state === 'synced' ? 'Synced' : sync.state === 'off' ? 'Local only' : sync.state === 'signed-out' ? 'Not signed in' : sync.state}</div>
       </nav>
@@ -63,10 +68,15 @@ function Shell() {
       </Routes>
       {!inSession && (
         <nav className="tabbar">
-          {TABS.map((t) => <NavLink key={t.to} to={t.to} end={t.to === '/'} className={({ isActive }) => (isActive ? 'on' : '')}><Icon name={t.icon} />{t.label}</NavLink>)}
+          {TABS.map((t) => (
+            <NavLink key={t.to} to={t.to} end={t.to === '/'} className={({ isActive }) => (isActive ? 'on' : '')}>
+              {({ isActive }) => <><Icon name={t.icon} size={25} solid={isActive} />{t.label}</>}
+            </NavLink>
+          ))}
         </nav>
       )}
       <RestTimer />
+      <UpdateGate />
       <ToastHost />
     </div>
   );

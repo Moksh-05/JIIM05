@@ -117,8 +117,8 @@ export function ExerciseDetail() {
       {prTiles.length > 0 ? (
         <div className="card">
           <h3>Personal records</h3>
-          <div className="stats" style={{ gridTemplateColumns: `repeat(${Math.min(prTiles.length, 3)}, 1fr)` }}>
-            {prTiles.slice(0, 3).map((p) => <div key={p.l} className="stat"><div className="mid" style={{ fontSize: 19 }}>{p.v}</div><div className="label">{p.l}{p.d ? ` · ${fmtDate(p.d)}` : ''}</div></div>)}
+          <div className="stat-row" style={{ gridTemplateColumns: `repeat(${Math.min(prTiles.length, 3)}, 1fr)` }}>
+            {prTiles.slice(0, 3).map((p) => <div key={p.l}><div className="v">{p.v}</div><div className="l">{p.l}{p.d ? ` · ${fmtDate(p.d)}` : ''}</div></div>)}
           </div>
         </div>
       ) : <Empty title="Not logged yet">PRs and charts appear after your first session.</Empty>}

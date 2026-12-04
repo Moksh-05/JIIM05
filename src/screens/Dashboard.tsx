@@ -38,7 +38,7 @@ export default function Dashboard() {
   if (!cons || !ov || !cali || !recent || !tr) return null;
   const empty = recent.length === 0 && !active;
   const groups = ov.groups.filter((g) => g.exercises.length > 0);
-  const trendColor = tr.now == null ? 'var(--muted)' : tr.now > 0 ? 'var(--green)' : tr.now < 0 ? 'var(--red)' : 'var(--text)';
+  const trendColor = tr.now == null ? 'var(--muted)' : tr.now > 0 ? 'var(--up)' : tr.now < 0 ? 'var(--down)' : 'var(--text)';
 
   return (
     <div className="main">
@@ -71,27 +71,27 @@ export default function Dashboard() {
           </div>
           <div className="card" style={{ padding: '12px 10px 14px' }}>
             <Calendar year={ym.y} month={ym.m} days={cons.days} />
-            <div className="cal-stats" style={{ margin: '12px 6px 0' }}>
+            <div className="stat-row" style={{ margin: '16px 6px 0', paddingTop: 15, borderTop: '1px solid var(--hair)' }}>
               <div><div className="v">{cons.sessions}</div><div className="l">Sessions</div></div>
-              <div><div className="v" style={cons.missed ? { color: 'var(--red)' } : undefined}>{cons.missed}</div><div className="l">Missed</div></div>
-              <div><div className="v" style={cons.streak ? { color: 'var(--yellow)' } : undefined}>{cons.streak} wk</div><div className="l">Streak</div></div>
-              <button className="grow xs muted" style={{ textAlign: 'right', alignSelf: 'flex-end' }} onClick={() => setGoalOpen(true)}>
-                {cons.thisWeek} of {st.weeklyGoal} this week
-              </button>
+              <div><div className="v" style={cons.missed ? { color: 'var(--down)' } : undefined}>{cons.missed}</div><div className="l">Missed</div></div>
+              <div><div className="v" style={cons.streak ? { color: 'var(--ember)' } : undefined}>{cons.streak}<span className="unit">wk</span></div><div className="l">Streak</div></div>
             </div>
           </div>
+          <button className="xs muted" style={{ padding: '12px 4px 0', textAlign: 'left' }} onClick={() => setGoalOpen(true)}>
+            {cons.thisWeek} of {st.weeklyGoal} sessions this week · <span className="ember">change goal</span>
+          </button>
         </section>
 
         {/* main progress graph: the focal point */}
         <section>
           <div className="section-title" style={{ marginTop: 6 }}><span>Strength</span></div>
-          <div className="hero-num">
+          <div className="hero">
             <span className="big" style={{ color: trendColor }}>{tr.now == null ? '—' : `${tr.now > 0 ? '+' : ''}${tr.now}%`}</span>
             <span className="small muted">since {sinceLabel(tr.from)}</span>
           </div>
           <div className="hero-cap">Average change in your best set, across {tr.exercises} exercise{tr.exercises === 1 ? '' : 's'}</div>
           <PercentArea data={tr.points} height={200} />
-          <div className="range-row"><Seg value={range} onChange={setRange} options={RANGES} /></div>
+          <div className="row"><Seg value={range} onChange={setRange} options={RANGES} /></div>
         </section>
 
         <div className="full dash-lists">
@@ -109,7 +109,7 @@ export default function Dashboard() {
                 ))}
               </Link>
             )}
-            {ov.stalled.length > 0 && <Link to="/overload" className="xs warn" style={{ display: 'block', padding: '0 2px' }}>{ov.stalled.length} stalled exercise{ov.stalled.length > 1 ? 's' : ''}</Link>}
+            {ov.stalled.length > 0 && <Link to="/overload" className="xs ember" style={{ display: 'block', padding: '10px 4px 0' }}>{ov.stalled.length} stalled exercise{ov.stalled.length > 1 ? 's' : ''} — see why</Link>}
           </section>
 
           <section>

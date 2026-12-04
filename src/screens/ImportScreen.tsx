@@ -56,7 +56,7 @@ export default function ImportScreen() {
             <div className="row between" style={{ marginBottom: 12 }}><div><div>Weights in this file are</div><div className="xs muted">They are converted and stored in kg</div></div>
               <Seg value={unit} onChange={setUnit} options={[{ v: 'kg', l: 'kg' }, { v: 'lb', l: 'lb' }]} /></div>
             {sheet.headers.map((h, i) => (
-              <div key={i} className="row" style={{ padding: '6px 0', borderTop: '1px solid var(--line)' }}>
+              <div key={i} className="row" style={{ padding: '6px 0', borderTop: '1px solid var(--hair)' }}>
                 <div className="grow"><div className="small">{h || `Column ${i + 1}`}</div><div className="xs faint ellipsis">{sheet.rows.slice(0, 3).map((r) => r[i]).filter(Boolean).join(' · ')}</div></div>
                 <select className="input" style={{ width: 150, height: 38 }} value={map[i]} onChange={(e) => setMap(map.map((m, j) => (j === i ? (e.target.value as Field) : m)))}>
                   {(Object.keys(FIELD_LABEL) as Field[]).map((f) => <option key={f} value={f}>{FIELD_LABEL[f]}</option>)}
@@ -66,10 +66,10 @@ export default function ImportScreen() {
           </div>
           <div className="card">
             <h3>Preview</h3>
-            <div className="stats">
-              <div className="stat"><div className="mid">{pv.sessions}</div><div className="label">Workouts</div></div>
-              <div className="stat"><div className="mid">{pv.sets}</div><div className="label">Sets</div></div>
-              <div className="stat"><div className="mid">{pv.exercises}</div><div className="label">Exercises</div></div>
+            <div className="stat-row">
+              <div><div className="v">{pv.sessions}</div><div className="l">Workouts</div></div>
+              <div><div className="v">{pv.sets}</div><div className="l">Sets</div></div>
+              <div><div className="v">{pv.exercises}</div><div className="l">Exercises</div></div>
             </div>
             {pv.first && <div className="small muted" style={{ marginTop: 10 }}>{fmtDate(pv.first, { day: 'numeric', month: 'short', year: 'numeric' })} to {fmtDate(pv.last!, { day: 'numeric', month: 'short', year: 'numeric' })}</div>}
             {pv.errors.length > 0 && <div className="small warn" style={{ marginTop: 10 }}>{pv.errors.length} rows will be skipped:<br />{pv.errors.slice(0, 5).join('; ')}{pv.errors.length > 5 ? '…' : ''}</div>}

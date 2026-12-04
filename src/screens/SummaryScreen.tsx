@@ -59,10 +59,10 @@ export default function SummaryScreen() {
       <div className="card">
         <div className="big">{sum.compared ? `${sum.progressed} of ${sum.compared}` : '—'}</div>
         <div className="muted small" style={{ marginTop: 4 }}>{sum.compared ? 'exercises beat last session' : 'First time logging these exercises. Next session will be compared.'}</div>
-        <div className="stats" style={{ marginTop: 18 }}>
-          <div className="stat"><div className="mid">{working(sets).length}</div><div className="label">Working sets</div></div>
-          <div className="stat"><div className="mid">{Math.round(volume).toLocaleString()}</div><div className="label">Volume kg</div></div>
-          <div className="stat"><div className="mid">{mins ?? '—'}</div><div className="label">Minutes</div></div>
+        <div className="stat-row" style={{ marginTop: 18 }}>
+          <div><div className="v">{working(sets).length}</div><div className="l">Working sets</div></div>
+          <div><div className="v">{Math.round(volume).toLocaleString()}</div><div className="l">Volume kg</div></div>
+          <div><div className="v">{mins ?? '—'}</div><div className="l">Minutes</div></div>
         </div>
       </div>
       <div className="list">

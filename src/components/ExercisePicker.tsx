@@ -38,14 +38,14 @@ export function ExercisePicker({ open, onClose, onPick, multi = true }: { open: 
         <ExerciseForm initialName={q} onDone={(id) => { setCreating(false); if (id) toggle(id); }} />
       ) : (
         <>
-          <div className="row" style={{ position: 'sticky', top: 0, background: 'var(--s1)', paddingBottom: 8, zIndex: 2 }}>
+          <div className="row" style={{ position: 'sticky', top: 0, background: 'var(--l1)', paddingBottom: 8, zIndex: 2 }}>
             <input className="input search" placeholder="Search exercises" value={q} onChange={(e) => setQ(e.target.value)} autoFocus={window.innerWidth > 900} />
           </div>
           <div className="chips scroll" style={{ marginBottom: 8 }}>
             <button className={'chip' + (group == null ? ' on' : '')} onClick={() => setGroup(null)}>All</button>
             {GROUPS.map((g) => <button key={g} className={'chip' + (group === g ? ' on' : '')} onClick={() => setGroup(group === g ? null : g)}>{g}</button>)}
           </div>
-          <button className="item" onClick={() => setCreating(true)} style={{ color: 'var(--accent)' }}>
+          <button className="item" onClick={() => setCreating(true)} style={{ color: 'var(--ember)' }}>
             <Icon name="plus" size={20} /><span className="grow">Create {q ? `"${q}"` : 'custom exercise'}</span>
           </button>
           {list.map((e) => (
@@ -58,7 +58,7 @@ export function ExercisePicker({ open, onClose, onPick, multi = true }: { open: 
             </button>
           ))}
           {multi && sel.length > 0 && (
-            <div style={{ position: 'sticky', bottom: 0, paddingTop: 10, background: 'var(--s1)' }}>
+            <div style={{ position: 'sticky', bottom: 0, paddingTop: 10, background: 'var(--l1)' }}>
               <button className="btn primary block" onClick={() => { onPick(sel); close(); }}>Add {sel.length} exercise{sel.length > 1 ? 's' : ''}</button>
             </div>
           )}

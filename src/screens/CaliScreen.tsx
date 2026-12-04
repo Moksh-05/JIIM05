@@ -34,7 +34,7 @@ function Spark({ values }: { values: number[] }) {
   if (values.length < 2) return <span style={{ width: 64 }} />;
   const w = 64, h = 24, min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
   const pts = values.map((v, i) => `${(i / (values.length - 1)) * w},${h - 2 - ((v - min) / span) * (h - 4)}`).join(' ');
-  return <svg width={w} height={h} aria-hidden><polyline points={pts} fill="none" stroke="var(--blue)" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" /></svg>;
+  return <svg width={w} height={h} aria-hidden><polyline points={pts} fill="none" stroke="var(--ember)" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" /></svg>;
 }
 
 export default function CaliScreen() {
@@ -89,14 +89,14 @@ export default function CaliScreen() {
         </div>
       )}
       {notYet.length > 0 && (
-        <>
+        <section className="section">
           <div className="section-title"><span>Not logged yet</span></div>
           <div className="list">
             {notYet.map(({ ex }) => (
               <Link key={ex.id} to={`/exercise/${ex.id}`} className="item"><span className="grow muted">{ex.name}</span><Icon name="chev" size={18} /></Link>
             ))}
           </div>
-        </>
+        </section>
       )}
       <ExercisePicker open={picker} onClose={() => setPicker(false)} onPick={async (ids) => { for (const id of ids) await patch('exercises', id, { calisthenics: 1 }); if (ids[0]) { const e = await db.exercises.get(ids[0]); if (e) setGoalFor(e); } }} />
       {goalFor && <GoalSheet ex={goalFor} open onClose={() => setGoalFor(null)} />}

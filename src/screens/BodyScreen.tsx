@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getAuth } from '../lib/sync';
+import { AccountRow } from './SettingsScreen';
 import { TrendChart } from '../components/charts';
 import { Icon, Seg, Sheet, toast, TopBar } from '../components/ui';
 import { callAI, photoToBase64 } from '../lib/ai';
@@ -24,7 +24,6 @@ const FIELDS: { k: keyof Metric; l: string; u: string }[] = [
 type Conf = Record<string, 'high' | 'medium' | 'low'>;
 
 export default function BodyScreen() {
-  const email = useLiveQuery(async () => (await getAuth())?.user.email ?? null, []);
   const st = useSettings();
   const metrics = useLiveQuery(async () => (await db.metrics.orderBy('date').toArray()).filter((m) => !m.deleted), []);
   const [field, setField] = useState<keyof Metric>('weightKg');
@@ -72,45 +71,68 @@ export default function BodyScreen() {
 
   return (
     <div className="main">
-      <TopBar title="Profile" sub={email ?? 'Not signed in'} right={<>
-        <button className="icon-btn" onClick={() => fileRef.current?.click()} aria-label="Scan printout" disabled={busy}><Icon name="camera" /></button>
-        <button className="btn sm primary" onClick={() => { setConf({}); setPhoto(null); setForm({ date: Date.now(), source: 'manual' }); }}>Log</button>
-      </>} />
+      <TopBar title="Profile" />
       <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { onPhoto(e.target.files?.[0]); e.target.value = ''; }} />
-      <div className="list">
-        <Link to="/history" className="item"><Icon name="history" size={20} /><span className="grow">Workout history</span><Icon name="chev" size={18} /></Link>
-        <Link to="/settings" className="item"><Icon name="settings" size={20} /><span className="grow">Settings</span><span className="xs muted">Account, units, data</span><Icon name="chev" size={18} /></Link>
+
+      <AccountRow />
+
+      <div className="list" style={{ marginTop: 12 }}>
+        <Link to="/history" className="item"><Icon name="history" size={21} /><span className="grow">Workout history</span><Icon name="chev" size={18} /></Link>
+        <Link to="/exercises" className="item"><Icon name="list" size={21} /><span className="grow">Exercise library</span><Icon name="chev" size={18} /></Link>
+        <Link to="/settings" className="item"><Icon name="settings" size={21} /><span className="grow">Settings</span><Icon name="chev" size={18} /></Link>
       </div>
-      <div className="section-title">Body</div>
-      {busy && <div className="banner">Reading the scan printout…</div>}
-      <div className="card">
-        <div className="row between">
-          <div>
-            <div className="big">{lastAvg != null && field === 'weightKg' ? fmtNum(lastAvg, 1) : latest(field) ? show(field, latest(field)![field] as number) : '—'}<span className="muted" style={{ fontSize: 16, marginLeft: 4 }}>{unitOf(field)}</span></div>
-            <div className="small muted">{field === 'weightKg' ? 'Trend weight' : FIELDS.find((f) => f.k === field)?.l}
-              {weekAgo != null && lastAvg != null && <> · <span>{lastAvg - weekAgo > 0 ? '+' : ''}{fmtNum(lastAvg - weekAgo, 1)} this week</span></>}
-            </div>
+
+      <section className="section">
+        <div className="section-title">
+          <span>Body</span>
+          <span className="row" style={{ gap: 4 }}>
+            <button className="icon-btn" onClick={() => fileRef.current?.click()} aria-label="Read a scan printout" disabled={busy}><Icon name="camera" size={21} /></button>
+            <button className="btn sm primary" onClick={() => { setConf({}); setPhoto(null); setForm({ date: Date.now(), source: 'manual' }); }}>Log</button>
+          </span>
+        </div>
+        {busy && <div className="banner">Reading the scan printout…</div>}
+        {metrics.length === 0 ? (
+          <div className="card">
+            <div style={{ fontWeight: 680, marginBottom: 5 }}>Track your weight</div>
+            <div className="small muted">Weigh in most days and the trend line smooths out the daily noise. The camera reads your gym's body-scan printout and fills the fields in for you.</div>
           </div>
-        </div>
-        <div className="chips scroll" style={{ margin: '14px -16px 6px' }}>
-          {FIELDS.map((f) => <button key={f.k} className={'chip' + (field === f.k ? ' on' : '')} onClick={() => setField(f.k)}>{f.l}</button>)}
-        </div>
-        <TrendChart data={data} height={200} name={FIELDS.find((f) => f.k === field)?.l} trendName="7-day trend" />
-      </div>
-      <div className="section-title">Entries</div>
-      {metrics.length === 0 && <div className="card flat small muted">Log your weight daily for a smooth trend. Tap the camera to read the gym's body-scan printout.</div>}
-      <div className="list">
-        {[...metrics].reverse().slice(0, 60).map((m) => (
-          <button key={m.id} className="item" onClick={() => { setConf({}); setPhoto(null); setForm(m); }}>
-            <div className="grow">
-              <div className="small">{fmtDate(m.date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}{m.source === 'scan' ? <span className="chip accent" style={{ marginLeft: 8, height: 20 }}>scan</span> : null}</div>
-              <div className="xs muted ellipsis">{FIELDS.filter((f) => f.k !== 'weightKg' && m[f.k] != null).map((f) => `${f.l} ${show(f.k, m[f.k] as number)}${unitOf(f.k)}`).join(' · ')}</div>
+        ) : (
+          <>
+            <div className="hero">
+              <span className="display">{lastAvg != null && field === 'weightKg' ? fmtNum(lastAvg, 1) : latest(field) ? show(field, latest(field)![field] as number) : '—'}</span>
+              <span className="unit" style={{ fontSize: 16 }}>{unitOf(field)}</span>
+              {weekAgo != null && lastAvg != null && (
+                <span className="small" style={{ color: lastAvg - weekAgo === 0 ? 'var(--muted)' : 'var(--text)' }}>
+                  {lastAvg - weekAgo > 0 ? '+' : ''}{fmtNum(lastAvg - weekAgo, 1)} this week
+                </span>
+              )}
             </div>
-            {m.weightKg != null && <span className="num">{fmtW(m.weightKg, u)}</span>}
-          </button>
-        ))}
-      </div>
-      <p className="xs faint">{wk.length} weigh-ins logged.</p>
+            <div className="hero-cap">{field === 'weightKg' ? '7-day trend, so one heavy meal does not move it' : FIELDS.find((f) => f.k === field)?.l}</div>
+            <TrendChart data={data} height={200} name={FIELDS.find((f) => f.k === field)?.l} trendName="7-day trend" />
+            <div className="chips scroll" style={{ margin: '14px -16px 0' }}>
+              {FIELDS.map((f) => <button key={f.k} className={'chip' + (field === f.k ? ' on' : '')} onClick={() => setField(f.k)}>{f.l}</button>)}
+            </div>
+          </>
+        )}
+      </section>
+
+      {metrics.length > 0 && (
+        <section className="section">
+          <div className="section-title"><span>Entries</span><span className="note">{wk.length} weigh-ins</span></div>
+          <div className="list">
+            {[...metrics].reverse().slice(0, 60).map((m) => (
+              <button key={m.id} className="item" onClick={() => { setConf({}); setPhoto(null); setForm(m); }}>
+                <div className="grow">
+                  <div className="t">{fmtDate(m.date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}{m.source === 'scan' ? <span className="chip ember" style={{ marginLeft: 8, height: 20 }}>scan</span> : null}</div>
+                  <div className="s ellipsis">{FIELDS.filter((f) => f.k !== 'weightKg' && m[f.k] != null).map((f) => `${f.l} ${show(f.k, m[f.k] as number)}${unitOf(f.k)}`).join(' · ') || 'Body weight only'}</div>
+                </div>
+                {m.weightKg != null && <span className="value">{fmtW(m.weightKg, u)}</span>}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {form && <MetricForm initial={form} conf={conf} photo={photo} unit={u} onClose={() => setForm(null)} />}
     </div>
   );
@@ -161,7 +183,7 @@ function MetricForm({ initial, conf, photo, unit, onClose }: { initial: Partial<
               <span className="grow small">{x.label}</span>
               <input className="input" style={{ width: 100, height: 38 }} inputMode="decimal" value={x.value} onChange={(e) => setExtra(extra.map((y, j) => (j === i ? { ...y, value: parseFloat(e.target.value) || 0 } : y)))} />
               <span className="xs muted" style={{ width: 34 }}>{x.unit}</span>
-              <button className="icon-btn" onClick={() => setExtra(extra.filter((_, j) => j !== i))}><Icon name="x" size={18} /></button>
+              <button className="icon-btn" onClick={() => setExtra(extra.filter((_, j) => j !== i))}><Icon name="close" size={18} /></button>
             </div>
           ))}
         </div>

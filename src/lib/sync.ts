@@ -1,5 +1,6 @@
 import { createClient, type Session as AuthSession, type SupabaseClient } from '@supabase/supabase-js';
 import { db, getKV, setKV, setSyncHook, SYNCED_TABLES, type SyncedTable } from './db';
+import { ensureLibrary } from './library';
 
 const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -31,6 +32,25 @@ export async function signOut() {
   set('signed-out');
 }
 
+/** Who this device last synced as. Keeps two accounts on one phone from mixing. */
+export async function currentOwner(): Promise<string | null> {
+  return getKV<string | null>('ownerId', null);
+}
+
+async function ensureAccount(user: string) {
+  const prev = await getKV<string | null>('ownerId', null);
+  if (prev === user) return;
+  if (prev) {
+    // a different account signed in on this device: start clean, then pull their data
+    for (const name of SYNCED_TABLES) await (db as any)[name].clear();
+    await db.kv.delete('libVersion');
+    await setKV('pullCursor', '1970-01-01T00:00:00Z');
+    await setKV('lastSync', 0);
+    await ensureLibrary();
+  }
+  await setKV('ownerId', user);
+}
+
 let running: Promise<void> | null = null;
 
 /** Push local changes, then pull remote changes. Last edit wins per record. */
@@ -48,6 +68,7 @@ async function doSync() {
   set('syncing');
   try {
     const user = auth.user.id;
+    await ensureAccount(user);
     // pull first so a newer remote edit is not overwritten by an older local one
     await pull(user);
     for (const name of SYNCED_TABLES) {

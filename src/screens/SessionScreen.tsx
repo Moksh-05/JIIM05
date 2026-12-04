@@ -72,7 +72,7 @@ export default function SessionScreen() {
           {live ? <button className="btn primary sm" onClick={finish}>Finish</button> : <Link className="btn sm" to={`/session/${id}/summary`}>Summary</Link>}
         </>}
       />
-      {session.notes ? <div className="card flat small muted" onClick={() => openEdit('notes')}>{session.notes}</div> : null}
+      {session.notes ? <div className="card quiet small muted" onClick={() => openEdit('notes')}>{session.notes}</div> : null}
       {sxs.map((x, i) => (
         <ExerciseBlock key={x.id} x={x} sets={sets.filter((s) => s.sxId === x.id)} startedAt={session.startedAt} live={live}
           groupPos={x.group ? (sxs[i - 1]?.group === x.group ? 'mid' : 'start') : null} />
@@ -114,7 +114,7 @@ const ExerciseBlock = memo(function ExerciseBlock({ x, sets, startedAt, live, gr
   const rest = x.restSec ?? settings.restSec;
 
   return (
-    <div className="ex-card" style={groupPos === 'mid' ? { marginTop: -8, borderTop: '1px dashed var(--line)', borderTopLeftRadius: 0, borderTopRightRadius: 0 } : undefined}>
+    <div className="ex-card" style={groupPos === 'mid' ? { marginTop: -8, borderTop: '1px dashed var(--hair)', borderTopLeftRadius: 0, borderTopRightRadius: 0 } : undefined}>
       <div className="ex-head">
         <Link to={`/exercise/${ex.id}`} className="name ellipsis">{ex.name}</Link>
         {x.group && <span className="group-tag">Superset</span>}

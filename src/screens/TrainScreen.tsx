@@ -55,36 +55,41 @@ export default function TrainScreen() {
         <button className="btn primary grow" onClick={() => start(null)}>{active ? 'Resume workout' : 'Start empty workout'}</button>
         <button className="btn" onClick={() => setPast(true)}>Log a past one</button>
       </div>
-      <div className="section-title"><span>Saved workouts</span><button className="link" onClick={newTemplate}>New</button></div>
-      {templates?.length === 0 && <div className="small muted" style={{ padding: '0 2px 8px' }}>Build a workout you repeat, like Shoulders + Biceps. Its weights fill in from last time.</div>}
-      <div className="list">
-        {templates?.map((t) => (
-          <div key={t.id} className="item" style={{ cursor: 'default' }}>
-            <button className="grow" style={{ textAlign: 'left', minWidth: 0 }} onClick={() => nav(`/template/${t.id}`)}>
-              <div className="ellipsis" style={{ fontWeight: 560 }}>{t.name}</div>
-              <div className="xs muted ellipsis">{t.items.map((i) => names?.get(i.exerciseId)).filter(Boolean).join(', ') || 'No exercises'}</div>
-              {lastUsed?.get(t.id) && <div className="xs faint">Last done {fmtDate(lastUsed.get(t.id)!)}</div>}
-            </button>
-            <button className="icon-btn" onClick={() => setMenuFor(t)} aria-label="Options"><Icon name="more" /></button>
-            <button className="btn sm primary" onClick={() => start(t)}>Start</button>
+      <section className="section">
+        <div className="section-title"><span>Saved workouts</span><button onClick={newTemplate}>New</button></div>
+        {templates?.length === 0 ? (
+          <div className="small muted" style={{ padding: '0 2px' }}>A saved workout is one you repeat, like Shoulders + Biceps. Weights fill in from the last time you did each exercise.</div>
+        ) : (
+          <div className="list">
+            {templates?.map((t) => (
+              <div key={t.id} className="item">
+                <button className="grow" style={{ textAlign: 'left', minWidth: 0 }} onClick={() => nav(`/template/${t.id}`)}>
+                  <div className="t ellipsis">{t.name}</div>
+                  <div className="s ellipsis">{t.items.map((i) => names?.get(i.exerciseId)).filter(Boolean).join(', ') || 'No exercises yet'}</div>
+                  {lastUsed?.get(t.id) && <div className="s faint">Last done {fmtDate(lastUsed.get(t.id)!)}</div>}
+                </button>
+                <button className="icon-btn" onClick={() => setMenuFor(t)} aria-label="Options"><Icon name="more" /></button>
+                <button className="btn sm primary" onClick={() => start(t)}>Start</button>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        )}
+      </section>
       {recent && recent.length > 0 && (
-        <>
-          <div className="section-title"><span>Repeat a recent workout</span></div>
+        <section className="section">
+          <div className="section-title"><span>Do one again</span><span className="note">Same exercises, fresh sets</span></div>
           <div className="list">
             {recent.map((r) => (
               <div key={r.id} className="item">
                 <div className="grow">
-                  <div className="ellipsis" style={{ fontWeight: 560 }}>{r.name}</div>
-                  <div className="xs muted">{fmtDate(r.startedAt, { weekday: 'short', day: 'numeric', month: 'short' })}</div>
+                  <div className="t ellipsis">{r.name}</div>
+                  <div className="s">{fmtDate(r.startedAt, { weekday: 'short', day: 'numeric', month: 'short' })}</div>
                 </div>
                 <button className="btn sm" onClick={async () => nav(active ? `/session/${active.id}` : `/session/${await repeatSession(r.id)}`)}>Start</button>
               </div>
             ))}
           </div>
-        </>
+        </section>
       )}
       <Menu open={!!menuFor} onClose={() => setMenuFor(null)} items={menuFor ? [
         { label: 'Edit', onClick: () => nav(`/template/${menuFor.id}`) },
@@ -142,7 +147,7 @@ export function TemplateScreen() {
               </div>
             </div>
             <button className="icon-btn" onClick={() => { if (i > 0) { const n = [...items]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; setItems(n); } }} aria-label="Move up"><Icon name="up" /></button>
-            <button className="icon-btn" onClick={() => setItems(items.filter((_, k) => k !== i))} aria-label="Remove"><Icon name="x" /></button>
+            <button className="icon-btn" onClick={() => setItems(items.filter((_, k) => k !== i))} aria-label="Remove"><Icon name="close" /></button>
           </div>
         ))}
       </div>

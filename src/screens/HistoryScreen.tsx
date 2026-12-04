@@ -45,7 +45,7 @@ export default function HistoryScreen() {
                 </div>
                 <div className="col" style={{ alignItems: 'flex-end' }}>
                   <span className="small num">{n} sets</span>
-                  {s.endedAt == null ? <span className="chip accent">Live</span> : s.source !== 'live' ? <span className="xs faint">{s.source === 'import' ? 'imported' : 'added later'}</span> : null}
+                  {s.endedAt == null ? <span className="chip ember">Live</span> : s.source !== 'live' ? <span className="xs faint">{s.source === 'import' ? 'imported' : 'added later'}</span> : null}
                 </div>
               </Link>
             ))}

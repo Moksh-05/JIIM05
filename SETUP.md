@@ -50,9 +50,10 @@ The Supabase project keeps the name "Overload" from before the rename. It does n
    - Key: `GEMINI_API_KEY`
    - Value: the key
    - Environments: all three ticked → **Save**
-4. Add one more the same way:
-   - Key: `ALLOWED_EMAIL`
-   - Value: the Gmail address you sign in with (only this account can use the AI)
+4. Optional: add `ALLOWED_EMAILS` with a comma-separated list of Gmail addresses
+   if you ever want to restrict the coach to certain people. Leave it out and
+   anyone signed in can use the coach, capped at 40 requests each per day.
+   Set `AI_DAILY_LIMIT` to change that cap.
 5. **Deployments** tab → top deployment → **⋯** → **Redeploy**. New settings only apply after a redeploy.
 
 Note: on Gemini's free tier, Google may use what is sent to improve its products. JIIM only sends workout numbers, your exercise notes and scan photos you choose to take.
@@ -101,3 +102,43 @@ If the database ever does pause, JIIM keeps working on your phone. In Supabase, 
 | AI says "Daily AI limit reached" | The free tier has a daily cap that resets the next day. Logging is unaffected. |
 | App won't open offline | Open it once with internet after installing (it saves itself on that visit), then try again. |
 | Opens as a browser tab, not an app | Remove the shortcut and install again with Chrome's **Install app**. |
+
+
+---
+
+## Other people using JIIM
+
+Anyone can open the link and sign in with their own Google account. Each account
+gets a completely separate training log: Supabase row-level security means one
+account cannot read another's workouts, even though they share one database.
+
+A few things worth knowing:
+
+- **Sharing a phone works.** If a second account signs in on the same device,
+  JIIM clears the first account's local copy before pulling the second one's
+  data, so logs never mix. Nothing is lost: the first account's data is safe in
+  the cloud and comes back when they sign in again.
+- **Profile → Switch account** moves between accounts.
+- **The coach is shared but fair.** Every person gets 40 AI requests a day,
+  counted in the database so it holds across their devices. Change the number
+  with `AI_DAILY_LIMIT` in Vercel.
+- **Google sign-in is in Testing mode**, which means only the accounts listed
+  under Google Cloud → Google Auth Platform → Audience → Test users can sign in.
+  Add anyone you want to invite there (up to 100). To open it to everybody you
+  would have to publish the Google consent screen, which needs a privacy policy
+  and a verification review.
+
+## Updates
+
+Every push to GitHub deploys itself. On a phone, the installed app checks for a
+new version when you open it and once an hour while it is open. When one is
+ready, a bar appears at the bottom with an **Update** button, so a new version
+never swaps in while you are mid-set.
+
+Settings → **Check for updates** forces a check and shows the version you are
+running.
+
+## Putting it on the Play Store
+
+See [PLAY_STORE.md](PLAY_STORE.md). The app is already packaged correctly for it;
+what remains is Google's 25 USD developer registration and a one-time wrap.
