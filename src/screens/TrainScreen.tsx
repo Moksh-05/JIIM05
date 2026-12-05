@@ -28,10 +28,17 @@ export default function TrainScreen() {
   const [pastTpl, setPastTpl] = useState<string>('');
   const [menuFor, setMenuFor] = useState<Template | null>(null);
   const [delTpl, setDelTpl] = useState<Template | null>(null);
+  const [starting, setStarting] = useState(false);
 
   const start = async (t: Template | null) => {
+    if (starting) return;
     if (active) { nav(`/session/${active.id}`); return; }
-    nav(`/session/${await startSession(t)}`);
+    setStarting(true);
+    try {
+      nav(`/session/${await startSession(t)}`);
+    } finally {
+      setStarting(false);
+    }
   };
   const newTemplate = async () => {
     const t = await save<Partial<Template>>('templates', { name: 'New workout', items: [], order: templates?.length ?? 0 });
@@ -53,7 +60,7 @@ export default function TrainScreen() {
         <Link to={`/session/${active.id}`} className="banner"><Icon name="timer" size={20} /><span className="grow">Resume {active.name}</span><Icon name="chev" size={18} /></Link>
       )}
       <div className="row" style={{ gap: 8, marginBottom: 4 }}>
-        <button className="btn primary grow" onClick={() => start(null)}>{active ? 'Resume workout' : 'Start empty workout'}</button>
+        <button className="btn primary grow" disabled={starting} onClick={() => start(null)}>{active ? 'Resume workout' : 'Start empty workout'}</button>
         <button className="btn" onClick={() => setPast(true)}>Log a past one</button>
       </div>
       <div style={{ marginTop: 8 }}>
@@ -73,7 +80,7 @@ export default function TrainScreen() {
                   {lastUsed?.get(t.id) && <div className="s faint">Last done {fmtDate(lastUsed.get(t.id)!)}</div>}
                 </button>
                 <button className="icon-btn" onClick={() => setMenuFor(t)} aria-label="Options"><Icon name="more" /></button>
-                <button className="btn sm primary" onClick={() => start(t)}>Start</button>
+                <button className="btn sm primary" disabled={starting} onClick={() => start(t)}>Start</button>
               </div>
             ))}
           </div>

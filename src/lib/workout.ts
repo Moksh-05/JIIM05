@@ -10,15 +10,31 @@ export async function activeSession(): Promise<Session | undefined> {
   return all.sort((a, b) => b.startedAt - a.startedAt)[0];
 }
 
-/** Start a live session (or a backfilled one when `date` is given). */
+/** Start a live session (or a backfilled one when `date` is given).
+ * For a live start, reuses the existing in-progress session instead of creating a
+ * duplicate: the check and the insert run inside one Dexie transaction, so a double
+ * tap or a stale `active` React state can never create two "Workout" sessions at once. */
 export async function startSession(template: Template | null, date?: number): Promise<string> {
   const startedAt = date ?? Date.now();
+  if (date == null) {
+    const { id, created } = await db.transaction('rw', db.sessions, async () => {
+      const live = (await db.sessions.filter((s) => !s.deleted && s.endedAt == null).toArray()).sort((a, b) => b.startedAt - a.startedAt)[0];
+      if (live) return { id: live.id, created: false };
+      const s = await save<Partial<Session>>('sessions', {
+        name: template?.name ?? 'Workout', templateId: template?.id || null,
+        startedAt, endedAt: null, source: 'live', notes: '',
+      });
+      return { id: s.id, created: true };
+    });
+    if (created && template) for (const it of template.items) await addExercise(id, it.exerciseId, it.sets, it.restSec);
+    return id;
+  }
   const s = await save<Partial<Session>>('sessions', {
-    name: template?.name ?? (date ? 'Past workout' : 'Workout'),
+    name: template?.name ?? 'Past workout',
     templateId: template?.id || null,
     startedAt,
-    endedAt: date ? startedAt + 3600000 : null,
-    source: date ? 'backfill' : 'live',
+    endedAt: startedAt + 3600000,
+    source: 'backfill',
     notes: '',
   });
   if (template) for (const it of template.items) await addExercise(s.id, it.exerciseId, it.sets, it.restSec);
