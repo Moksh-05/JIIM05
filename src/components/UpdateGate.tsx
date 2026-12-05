@@ -71,6 +71,18 @@ export function UpdateGate() {
       void updateServiceWorker(true);
     }
   }, [needRefresh, inSession, updateServiceWorker]);
+  // The service worker itself can take over (skipWaiting + clientsClaim) without ever
+  // flipping needRefresh — that's the path that actually un-sticks a client that was
+  // already running an old build before this logic existed. Reload once that happens,
+  // same as any other update, unless a workout is in progress right now.
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const onControllerChange = () => {
+      if (!/^#\/session\/[^/]+$/.test(window.location.hash)) window.location.reload();
+    };
+    navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+    return () => navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+  }, []);
   if (!needRefresh || dismissed || !inSession) return null;
   return (
     <div className="update-bar" role="status">

@@ -51,6 +51,14 @@ export default defineConfig({
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/\.well-known\//],
         cleanupOutdatedCaches: true,
+        // The service worker itself takes over the moment a new one finishes installing,
+        // instead of waiting for every open tab to fully close first. A PWA that's only
+        // ever backgrounded (never force-closed) across several deploys could otherwise
+        // sit on a stale build indefinitely — this is what makes closing and reopening
+        // the app (completely normal use, no special step) always enough to pick up the
+        // latest version, with nothing to tap and nothing to clear.
+        skipWaiting: true,
+        clientsClaim: true,
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/raw\.githubusercontent\.com\/yuhonas\/free-exercise-db\//,
