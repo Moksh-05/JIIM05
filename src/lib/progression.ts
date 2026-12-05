@@ -12,6 +12,7 @@ export function e1rm(weightKg: number | null, reps: number | null, effort: Effor
 
 /** The two numbers that define a set's performance for its exercise type. */
 function perf(s: WSet, type: ExType): [number, number] {
+  if (type === 'cardio') return [s.distanceKm ?? 0, s.seconds ?? 0];
   const load = s.weightKg ?? 0;
   if (type === 'hold') return [load, s.seconds ?? 0];
   return [load, s.reps ?? 0];

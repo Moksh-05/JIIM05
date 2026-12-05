@@ -69,7 +69,7 @@ export default function Dashboard() {
               <button className="icon-btn" style={{ width: 34, height: 30, opacity: isCurrentMonth ? 0.3 : 1 }} onClick={() => shiftMonth(1)} disabled={isCurrentMonth} aria-label="Next month"><Icon name="chev" size={18} /></button>
             </span>
           </div>
-          <div className="card" style={{ padding: '12px 10px 14px' }}>
+          <div className="card" style={{ padding: '12px 10px 14px', marginBottom: 0 }}>
             <Calendar year={ym.y} month={ym.m} days={cons.days} />
             <div className="stat-row" style={{ margin: '16px 6px 0', paddingTop: 15, borderTop: '1px solid var(--hair)' }}>
               <div><div className="v">{cons.sessions}</div><div className="l">Sessions</div></div>
@@ -77,7 +77,7 @@ export default function Dashboard() {
               <div><div className="v" style={cons.streak ? { color: 'var(--ember)' } : undefined}>{cons.streak}<span className="unit">wk</span></div><div className="l">Streak</div></div>
             </div>
           </div>
-          <button className="xs muted" style={{ padding: '12px 4px 0', textAlign: 'left' }} onClick={() => setGoalOpen(true)}>
+          <button className="xs muted" style={{ display: 'block', padding: '10px 4px 2px', textAlign: 'left' }} onClick={() => setGoalOpen(true)}>
             {cons.thisWeek} of {st.weeklyGoal} sessions this week · <span className="ember">change goal</span>
           </button>
         </section>
@@ -102,7 +102,7 @@ export default function Dashboard() {
                 {groups.map((g) => (
                   <div key={g.group} className="item">
                     <span className={'ov-dot ' + g.verdict} />
-                    <span className="grow">{g.group}</span>
+                    <span className="grow t">{g.group}</span>
                     <span className="xs faint num">{g.total ? `${g.up}/${g.total}` : ''}</span>
                     <span className={'ov-label ' + g.verdict}>{VERDICT_LABEL[g.verdict]}</span>
                   </div>
@@ -120,7 +120,7 @@ export default function Dashboard() {
                   const pr = computePRs(sets, ex);
                   return (
                     <Link key={ex.id} to={`/exercise/${ex.id}`} className="item">
-                      <span className="grow ellipsis">{ex.name}</span>
+                      <span className="grow ellipsis t">{ex.name}</span>
                       <span className="value">{ex.type === 'hold' ? `${pr.longestHold?.seconds ?? '—'} s` : `${pr.maxReps?.reps ?? '—'}`}</span>
                       <span className="xs faint" style={{ width: 28 }}>{ex.type === 'hold' ? '' : 'reps'}</span>
                     </Link>
@@ -136,7 +136,7 @@ export default function Dashboard() {
               <div className="list">
                 {recent.map((s) => (
                   <Link key={s.id} to={`/session/${s.id}/summary`} className="item">
-                    <span className="grow ellipsis">{s.name}</span>
+                    <span className="grow ellipsis t">{s.name}</span>
                     <span className="xs muted">{fmtDate(s.startedAt, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
                   </Link>
                 ))}

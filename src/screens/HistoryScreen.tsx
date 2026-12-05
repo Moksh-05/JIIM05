@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link } from 'react-router-dom';
-import { Empty, TopBar } from '../components/ui';
+import { Empty, plural, TopBar } from '../components/ui';
 import { db } from '../lib/db';
 
 export default function HistoryScreen() {
@@ -27,30 +27,33 @@ export default function HistoryScreen() {
   }
   return (
     <div className="main">
-      <TopBar title="History" sub={`${data.length} workouts`} />
+      <TopBar back title="History" sub={plural(data.length, 'workout')} right={<Link to="/import" className="btn sm primary">Import sheet</Link>} />
       {data.length === 0 && <Empty title="No workouts yet">Logged, added-later and imported workouts all appear here.</Empty>}
-      {[...months].map(([m, list]) => (
-        <div key={m}>
+      {[...months].map(([m, list], idx) => (
+        <section key={m} className="section" style={idx === 0 ? { marginTop: 8 } : undefined}>
           <div className="section-title">{m}</div>
           <div className="list">
-            {list.map(({ s, n, ex }) => (
-              <Link key={s.id} to={s.endedAt == null ? `/session/${s.id}` : `/session/${s.id}/summary`} className="item">
-                <div style={{ width: 40, textAlign: 'center' }}>
-                  <div className="xs muted">{new Date(s.startedAt).toLocaleDateString(undefined, { weekday: 'short' })}</div>
-                  <div className="mid" style={{ fontSize: 20 }}>{new Date(s.startedAt).getDate()}</div>
-                </div>
-                <div className="grow">
-                  <div className="ellipsis" style={{ fontWeight: 560 }}>{s.name}</div>
-                  <div className="xs muted ellipsis">{ex.join(', ') || 'No sets'}</div>
-                </div>
-                <div className="col" style={{ alignItems: 'flex-end' }}>
-                  <span className="small num">{n} sets</span>
-                  {s.endedAt == null ? <span className="chip ember">Live</span> : s.source !== 'live' ? <span className="xs faint">{s.source === 'import' ? 'imported' : 'added later'}</span> : null}
-                </div>
-              </Link>
-            ))}
+            {list.map(({ s, n, ex }) => {
+              const mins = s.endedAt ? Math.max(1, Math.round((s.endedAt - s.startedAt) / 60000)) : null;
+              return (
+                <Link key={s.id} to={s.endedAt == null ? `/session/${s.id}` : `/session/${s.id}/summary`} className="item">
+                  <div style={{ width: 40, textAlign: 'center', flex: 'none' }}>
+                    <div className="xs muted">{new Date(s.startedAt).toLocaleDateString(undefined, { weekday: 'short' })}</div>
+                    <div className="mid" style={{ fontSize: 20 }}>{new Date(s.startedAt).getDate()}</div>
+                  </div>
+                  <div className="grow">
+                    <div className="ellipsis t">{s.name}</div>
+                    <div className="s ellipsis">{ex.join(', ') || 'No sets'}</div>
+                  </div>
+                  <div className="col" style={{ alignItems: 'flex-end', flex: 'none' }}>
+                    <span className="small num">{plural(n, 'set')}</span>
+                    {s.endedAt == null ? <span className="chip ember">Live</span> : mins != null ? <span className="xs faint num">{mins}m{s.source !== 'live' ? ` · ${s.source === 'import' ? 'imported' : 'added'}` : ''}</span> : null}
+                  </div>
+                </Link>
+              );
+            })}
           </div>
-        </div>
+        </section>
       ))}
     </div>
   );

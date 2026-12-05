@@ -51,6 +51,26 @@ export function Menu({ open, onClose, items }: { open: boolean; onClose: () => v
   );
 }
 
+export function ConfirmSheet({ open, onClose, title, message, confirmLabel = 'Confirm', danger = false, onConfirm }: {
+  open: boolean; onClose: () => void; title: string; message?: string; confirmLabel?: string; danger?: boolean; onConfirm: () => void | Promise<void>;
+}) {
+  return (
+    <Sheet open={open} onClose={onClose} title={title}>
+      {message && <p className="small muted" style={{ marginTop: 0, marginBottom: 18 }}>{message}</p>}
+      <div className="row">
+        <button className="btn grow" onClick={onClose}>Cancel</button>
+        <button
+          className={'btn grow ' + (danger ? 'danger' : 'primary')}
+          style={danger ? { background: 'var(--down-soft)' } : undefined}
+          onClick={async () => { onClose(); await onConfirm(); }}
+        >{confirmLabel}</button>
+      </div>
+    </Sheet>
+  );
+}
+
+export const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+
 export const Toggle = ({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) => (
   <button className={'toggle' + (on ? ' on' : '')} onClick={() => onChange(!on)} role="switch" aria-checked={on} />
 );
@@ -92,9 +112,9 @@ export function AiText({ text }: { text: string }) {
 }
 
 export function useWide() {
-  const [w, setW] = useState(() => window.innerWidth >= 900);
+  const [w, setW] = useState(() => window.innerWidth >= 840);
   useEffect(() => {
-    const h = () => setW(window.innerWidth >= 900);
+    const h = () => setW(window.innerWidth >= 840);
     window.addEventListener('resize', h);
     return () => window.removeEventListener('resize', h);
   }, []);

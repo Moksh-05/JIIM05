@@ -36,6 +36,16 @@ Extract every measurement you can read. Return JSON only, no prose, matching:
  "fields": [{"key": string, "label": string, "value": number, "unit": string, "confidence": "high"|"medium"|"low"}]}
 Use these keys when the measurement exists: weightKg, heightCm, bodyFatPct, muscleKg (skeletal muscle mass), fatMassKg, bmi, bmr, visceralFat, waterL, neckCm, waistCm, hipsCm. Convert weights to kg and lengths to cm. Any other measurement: key "other".
 Use "low" confidence when a digit is blurred or you are unsure. Never guess a number you cannot see.`,
+  match: `You are matching workout spreadsheet exercise names to an exercise database.
+DATA contains:
+- "queries": array of {"name": string, "muscle": string}
+- "library": array of {"id": string, "name": string, "muscle": string, "equipment": string}
+
+For EACH query in "queries", decide:
+1. If an exercise in "library" is the same movement or a clear synonym/variation match (e.g. "Bench Press" -> "Barbell Bench Press - Medium Grip", "Lat Pulldown" -> "Wide-Grip Lat Pulldown", "DB Curl" -> "Dumbbell Bicep Curl", "Pushups" -> "Push-Up"), return {"query": string, "action": "map", "exerciseId": string}.
+2. Only if NO library exercise is a reasonable match AND it is a distinct common exercise, return {"query": string, "action": "create", "cleanName": string, "type": "weight"|"bodyweight"|"hold", "equipment": string, "primary": string}.
+
+Return JSON only: {"results": [...]}. Every query must have one result.`,
 };
 
 const json = (status: number, body: unknown) =>
@@ -99,7 +109,7 @@ export async function POST(request: Request): Promise<Response> {
     body: JSON.stringify({
       system_instruction: { parts: [{ text: SYSTEM }] },
       contents,
-      generationConfig: body.task === 'scan' ? { responseMimeType: 'application/json', temperature: 0 } : { temperature: 0.4 },
+      generationConfig: body.task === 'scan' || body.task === 'match' ? { responseMimeType: 'application/json', temperature: 0 } : { temperature: 0.4 },
     }),
   });
   const out = await r.json().catch(() => null);

@@ -1,10 +1,10 @@
 import { accessToken, supabase } from './sync';
 
-export async function callAI(task: 'summary' | 'trend' | 'scan' | 'chat', data?: unknown, image?: { mime: string; base64: string }, messages?: { role: 'user' | 'model'; text: string }[]): Promise<string> {
+export async function callAI(task: 'summary' | 'trend' | 'scan' | 'chat' | 'match', data?: unknown, image?: { mime: string; base64: string }, messages?: { role: 'user' | 'model'; text: string }[]): Promise<string> {
   if (!navigator.onLine) throw new Error('AI needs an internet connection.');
   if (!supabase) throw new Error('Cloud is not set up yet. See the setup guide.');
   const token = await accessToken();
-  if (!token) throw new Error('Sign in with Google in Settings to use AI.');
+  if (!token) throw new Error('Sign in with Google in Profile to use AI.');
   const r = await fetch('/api/ai', {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },

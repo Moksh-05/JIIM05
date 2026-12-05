@@ -5,7 +5,9 @@ import { AiText, TopBar } from '../components/ui';
 import { callAI } from '../lib/ai';
 import { db, save, type Effort, type WSet } from '../lib/db';
 import { bySession, STATUS_LABEL, working, type Status } from '../lib/progression';
+import { useSettings } from '../lib/settings';
 import { fmtDate, summarizeSession } from '../lib/stats';
+import { fromKg } from '../lib/units';
 
 export const statusChip = (s: Status) => (s === 'progressed' ? 'up' : s === 'dropped' ? 'down' : s === 'mixed' ? 'warn' : '');
 const eff = (e: Effort) => (e == null ? null : e < 0 ? 'F' : e);
@@ -32,6 +34,7 @@ export async function aiSessionData(sessionId: string) {
 
 export default function SummaryScreen() {
   const { id = '' } = useParams();
+  const st = useSettings();
   const session = useLiveQuery(() => db.sessions.get(id), [id]);
   const sum = useLiveQuery(() => summarizeSession(id), [id]);
   const ai = useLiveQuery(() => db.ai.where('scope').equals('session:' + id).toArray(), [id]);
@@ -41,7 +44,8 @@ export default function SummaryScreen() {
   if (!session || !sum || !sets) return null;
   const note = ai?.filter((a) => !a.deleted).sort((a, b) => b.createdAt - a.createdAt)[0];
   const volume = sets.filter((s) => s.kind !== 'warmup').reduce((a, s) => a + (s.weightKg ?? 0) * (s.reps ?? 0), 0);
-  const mins = session.endedAt ? Math.round((session.endedAt - session.startedAt) / 60000) : null;
+  const displayVol = Math.round(fromKg(volume, st.unit));
+  const mins = session.endedAt ? Math.max(1, Math.round((session.endedAt - session.startedAt) / 60000)) : null;
 
   const runAI = async () => {
     setBusy(true); setErr('');
@@ -57,24 +61,30 @@ export default function SummaryScreen() {
       <TopBar back title={session.name} sub={fmtDate(session.startedAt, { weekday: 'long', day: 'numeric', month: 'long' })}
         right={<Link className="btn sm" to={`/session/${id}`}>Edit</Link>} />
       <div className="card">
-        <div className="big">{sum.compared ? `${sum.progressed} of ${sum.compared}` : '—'}</div>
-        <div className="muted small" style={{ marginTop: 4 }}>{sum.compared ? 'exercises beat last session' : 'First time logging these exercises. Next session will be compared.'}</div>
-        <div className="stat-row" style={{ marginTop: 18 }}>
-          <div><div className="v">{working(sets).length}</div><div className="l">Working sets</div></div>
-          <div><div className="v">{Math.round(volume).toLocaleString()}</div><div className="l">Volume kg</div></div>
-          <div><div className="v">{mins ?? '—'}</div><div className="l">Minutes</div></div>
+        <div className={sum.compared ? 'big' : 'mid'} style={sum.compared ? undefined : { fontStretch: '100%' }}>
+          {sum.compared ? `${sum.progressed} of ${sum.compared}` : 'Workout logged'}
+        </div>
+        <div className="muted small" style={{ marginTop: 6 }}>
+          {sum.compared ? 'exercises beat your last session' : 'Baseline saved. Your next session with these exercises will compare automatically.'}
+        </div>
+        <div className="stat-row" style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid var(--hair)' }}>
+          <div><div className="v">{working(sets).length}</div><div className="l">{working(sets).length === 1 ? 'Working set' : 'Working sets'}</div></div>
+          <div><div className="v">{displayVol.toLocaleString()}</div><div className="l">Volume {st.unit}</div></div>
+          <div><div className="v">{mins ?? '—'}</div><div className="l">{mins === 1 ? 'Minute' : 'Minutes'}</div></div>
         </div>
       </div>
       <div className="list">
         {sum.results.map((r) => (
           <Link key={r.ex.id} to={`/exercise/${r.ex.id}`} className="item">
             <div className="grow">
-              <div className="ellipsis">{r.ex.name}</div>
-              <div className="xs muted row" style={{ gap: 6, marginTop: 3 }}>
-                {r.marks.map((m, i) => <span key={i} className={m > 0 ? 'up' : m < 0 ? 'down' : 'faint'}>{m > 0 ? '▲' : m < 0 ? '▼' : '='}</span>)}
-                {r.prs.length > 0 && <span className="accent">PR · {r.prs.join(', ')}</span>}
-                {r.stalled && <span className="warn">Stalled 3 sessions</span>}
-              </div>
+              <div className="t ellipsis">{r.ex.name}</div>
+              {(r.marks.length > 0 || r.prs.length > 0 || r.stalled) && (
+                <div className="xs muted row" style={{ gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+                  {r.marks.map((m, i) => <span key={i} className={m > 0 ? 'up' : m < 0 ? 'down' : 'faint'}>{m > 0 ? '▲' : m < 0 ? '▼' : '•'}</span>)}
+                  {r.prs.length > 0 && <span className="chip ember" style={{ height: 20 }}>PR · {r.prs.join(', ')}</span>}
+                  {r.stalled && <span className="chip warn" style={{ height: 20 }}>Stalled 3 sessions</span>}
+                </div>
+              )}
             </div>
             <span className={'chip ' + statusChip(r.status)}>{STATUS_LABEL[r.status]}</span>
           </Link>
@@ -83,10 +93,15 @@ export default function SummaryScreen() {
       <div className="card">
         <h3>Coach review</h3>
         {note ? <><div className="tag-ai">AI-generated</div><AiText text={note.text} /></> : <div className="small muted">Get an AI review of this workout: what progressed, what stalled and why, and targets for next time. Needs internet.</div>}
-        {err && <div className="small down" style={{ marginTop: 8 }}>{err}</div>}
-        <button className="btn block" style={{ marginTop: 12 }} onClick={runAI} disabled={busy}>{busy ? 'Reviewing…' : note ? 'Review again' : 'Review this workout'}</button>
+        {err && (
+          <div className="small down" style={{ marginTop: 10 }}>
+            {err}
+            {err.includes('Profile') && <div style={{ marginTop: 8 }}><Link to="/profile" className="btn sm">Open Profile</Link></div>}
+          </div>
+        )}
+        <button className="btn block" style={{ marginTop: 14 }} onClick={runAI} disabled={busy}>{busy ? 'Reviewing…' : note ? 'Review again' : 'Review this workout'}</button>
       </div>
-      <Link to="/" className="btn primary block">Done</Link>
+      <Link to="/" className="btn primary block" style={{ marginTop: 14 }}>Done</Link>
     </div>
   );
 }

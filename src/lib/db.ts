@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 
-export type ExType = 'weight' | 'bodyweight' | 'hold';
+export type ExType = 'weight' | 'bodyweight' | 'hold' | 'cardio';
 export type SetKind = 'warmup' | 'working' | 'drop';
 /** Effort: reps that could still have been done. -1 = Failure. null = not recorded. */
 export type Effort = 2 | 1 | 0 | -1 | null;
@@ -70,6 +70,7 @@ export interface WSet extends Synced {
   weightKg: number | null; // load (weight ex) or added load (bodyweight/hold; negative = assistance)
   reps: number | null;
   seconds: number | null;
+  distanceKm?: number | null;
   effort: Effort;
   unit: Unit;
   done: 0 | 1;

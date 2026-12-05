@@ -19,14 +19,21 @@ export function ExercisesScreen() {
   const [mine, setMine] = useState(false);
   const all = useLiveQuery(() => db.exercises.toArray(), []) ?? [];
   const used = useLiveQuery(async () => new Set((await db.sets.toArray()).filter((s) => !s.deleted).map((s) => s.exerciseId)), []) ?? new Set();
-  const list = useMemo(() => {
-    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    return all
+  const { list, totalMatches } = useMemo(() => {
+    const words = q.toLowerCase().replace(/[-_]/g, ' ').split(/\s+/).filter(Boolean);
+    const matches = all
       .filter((e) => !e.deleted && (!mine || used.has(e.id) || e.source === 'custom'))
       .filter((e) => !group || e.primary.some((m) => MUSCLE_GROUP[m] === group))
-      .filter((e) => words.every((w) => e.name.toLowerCase().includes(w)))
-      .sort((a, b) => Number(used.has(b.id)) - Number(used.has(a.id)) || a.name.localeCompare(b.name))
-      .slice(0, 200);
+      .filter((e) => {
+        const hay = (e.name + ' ' + e.equipment + ' ' + e.primary.join(' ')).toLowerCase().replace(/[-_]/g, ' ');
+        const flat = hay.replace(/[^a-z0-9]+/g, '');
+        return words.every((w) => {
+          const fw = w.replace(/[^a-z0-9]+/g, '');
+          return hay.includes(w) || (fw && (flat.includes(fw) || (fw.length > 3 && fw.endsWith('s') && flat.includes(fw.slice(0, -1)))));
+        });
+      })
+      .sort((a, b) => Number(used.has(b.id) || b.source === 'custom') - Number(used.has(a.id) || a.source === 'custom') || a.name.localeCompare(b.name));
+    return { list: matches.slice(0, 200), totalMatches: matches.length };
   }, [all, q, group, mine, used]);
   return (
     <div className="main">
@@ -36,17 +43,24 @@ export function ExercisesScreen() {
         <button className={'chip' + (mine ? ' on' : '')} onClick={() => setMine(!mine)}>Mine</button>
         {GROUPS.map((g) => <button key={g} className={'chip' + (group === g ? ' on' : '')} onClick={() => setGroup(group === g ? null : g)}>{g}</button>)}
       </div>
-      <div className="list">
-        {list.map((e) => (
-          <Link key={e.id} to={`/exercise/${e.id}`} className="item">
-            <div className="grow">
-              <div className="ellipsis">{e.name}</div>
-              <div className="xs muted">{[e.primary[0], e.equipment, e.archived ? 'hidden' : ''].filter(Boolean).join(' · ')}</div>
-            </div>
-            {used.has(e.id) && <span className="sync-dot synced" title="Logged" />}
-          </Link>
-        ))}
-      </div>
+      {list.length === 0 ? (
+        <Empty title="No exercises match">Try a different search or create a custom exercise.</Empty>
+      ) : (
+        <>
+          <div className="list">
+            {list.map((e) => (
+              <Link key={e.id} to={`/exercise/${e.id}`} className="item">
+                <div className="grow">
+                  <div className="ellipsis t">{e.name}</div>
+                  <div className="xs muted">{[e.primary[0], e.equipment, e.source === 'custom' ? 'custom' : '', e.archived ? 'hidden' : ''].filter(Boolean).join(' · ')}</div>
+                </div>
+                {used.has(e.id) && <span className="sync-dot synced" title="Logged" />}
+              </Link>
+            ))}
+          </div>
+          {totalMatches > 200 && <div className="xs faint" style={{ textAlign: 'center', padding: '12px 0' }}>Showing first 200 of {totalMatches} matches — search to narrow</div>}
+        </>
+      )}
       <Sheet open={creating} onClose={() => setCreating(false)} title="New exercise">
         <ExerciseForm onDone={() => setCreating(false)} />
       </Sheet>
@@ -129,8 +143,8 @@ export function ExerciseDetail() {
         </div>
       )}
       {hist.length > 0 && (
-        <>
-          <div className="section-title row between"><span>Sessions</span>{progressedPct != null && <span>{progressedPct}% progressed</span>}</div>
+        <section className="section">
+          <div className="section-title row between"><span>Sessions</span>{progressedPct != null && <span className="note">{progressedPct}% progressed</span>}</div>
           <div className="list">
             {[...hist].reverse().map((h) => {
               const w = working(sets.filter((s) => s.sessionId === h.sessionId));
@@ -145,7 +159,7 @@ export function ExerciseDetail() {
               );
             })}
           </div>
-        </>
+        </section>
       )}
       {(ex.img?.length || ex.how?.length) ? (
         <div className="card">

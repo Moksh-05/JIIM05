@@ -53,8 +53,16 @@ export function WeekBars({ data, height = 160, fmt, max }: { data: { t: number; 
 }
 
 /** Main progress chart: % change with a soft blue fill and a zero line. */
-export function PercentArea({ data, height = 190 }: { data: { t: number; v: number }[]; height?: number }) {
-  if (data.length < 2) return <div className="muted small" style={{ padding: '28px 0' }}>Log the same exercises in two sessions to see a trend.</div>;
+export function PercentArea({ data: rawData, height = 190 }: { data: { t: number; v: number }[]; height?: number }) {
+  const data = rawData.filter((d) => Number.isFinite(d.t) && Number.isFinite(d.v));
+  const realPoints = data.filter((d, i) => !(i === 0 && d.v === 0 && data.length === 2 && data[1]?.v === 0));
+  if (data.length < 2 || realPoints.length < 2) {
+    return (
+      <div className="card quiet muted small" style={{ padding: '24px 16px', textAlign: 'center', marginBottom: 12 }}>
+        Log the same exercises in at least 2 sessions to plot your strength trend.
+      </div>
+    );
+  }
   const min = Math.min(0, ...data.map((d) => d.v));
   const max = Math.max(0, ...data.map((d) => d.v));
   const pad = Math.max(1, (max - min) * 0.15);

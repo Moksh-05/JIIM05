@@ -1,10 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { APP_VERSION, checkForUpdate } from '../components/UpdateGate';
-import { Icon, Menu, Seg, toast, Toggle, TopBar } from '../components/ui';
+import { APP_VERSION, applyUpdate, checkForUpdate, useUpdateInfo } from '../components/UpdateGate';
+import { ConfirmSheet, Icon, Menu, Seg, toast, Toggle, TopBar } from '../components/ui';
 import { db, getKV } from '../lib/db';
-import { download, exportCSV, exportJSON, importJSON, undoImport } from '../lib/importer';
+import { download, exportCSV, exportJSON, fixImportedExercises, importJSON, undoImport } from '../lib/importer';
 import { updateSettings, useSettings } from '../lib/settings';
 import { fmtDate } from '../lib/stats';
 import { getAuth, onSync, pendingCount, signIn, signOut, supabase, syncNow, syncState } from '../lib/sync';
@@ -32,6 +32,7 @@ export function AccountRow() {
   const account = useAccount();
   const pending = useLiveQuery(() => pendingCount(), [sync.state]);
   const [menu, setMenu] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
   if (!supabase) {
     return (
       <div className="card">
@@ -45,7 +46,12 @@ export function AccountRow() {
       <div className="card">
         <div style={{ fontWeight: 680, marginBottom: 5 }}>Sign in to sync</div>
         <div className="small muted" style={{ marginBottom: 14 }}>Back up your training and pick it up on any device. Everyone who signs in gets their own private log. Logging works without an account.</div>
-        <button className="btn primary block" onClick={() => signIn()} disabled={!navigator.onLine}>Continue with Google</button>
+        {sync.lastError && <div className="xs down" style={{ marginBottom: 10 }}>{sync.lastError}</div>}
+        <button className="btn primary block" disabled={!navigator.onLine || signingIn} onClick={async () => {
+          setSigningIn(true);
+          const err = await signIn();
+          if (err) { toast(err); setSigningIn(false); }
+        }}>{signingIn ? 'Opening Google…' : 'Continue with Google'}</button>
       </div>
     );
   }
@@ -76,6 +82,9 @@ export default function SettingsScreen() {
   const account = useAccount();
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [checking, setChecking] = useState(false);
+  const updateInfo = useUpdateInfo();
+  const [fixing, setFixing] = useState(false);
+  const [undoBatch, setUndoBatch] = useState<string | null>(null);
   const lastSync = useLiveQuery(() => getKV<number>('lastSync', 0), [sync.state]);
   const imports = useLiveQuery(async () => ((await db.kv.get('imports'))?.value as any[]) ?? [], []);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -103,15 +112,15 @@ export default function SettingsScreen() {
       <section className="section">
         <div className="section-title"><span>Training</span></div>
         <div className="list">
-          <div className="item"><span className="grow">Weight unit</span><Seg value={st.unit} onChange={(v) => updateSettings({ unit: v })} options={[{ v: 'kg', l: 'kg' }, { v: 'lb', l: 'lb' }]} /></div>
-          <div className="item"><span className="grow">Weekly goal<span className="s">Sessions you aim for each week</span></span>
+          <div className="item"><span className="grow"><span className="t">Weight unit</span></span><Seg value={st.unit} onChange={(v) => updateSettings({ unit: v })} options={[{ v: 'kg', l: 'kg' }, { v: 'lb', l: 'lb' }]} /></div>
+          <div className="item"><span className="grow"><span className="t">Weekly goal</span><span className="s">Sessions you aim for each week</span></span>
             <select className="input" style={{ width: 86, height: 40 }} value={st.weeklyGoal} onChange={(e) => updateSettings({ weeklyGoal: +e.target.value })}>
               {[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
           </div>
-          <div className="item"><span className="grow">Rest timer<span className="s">Starts when you tick a set</span></span><Toggle on={st.restOn} onChange={(v) => updateSettings({ restOn: v })} /></div>
+          <div className="item"><span className="grow"><span className="t">Rest timer</span><span className="s">Starts when you tick a set</span></span><Toggle on={st.restOn} onChange={(v) => updateSettings({ restOn: v })} /></div>
           {st.restOn && (
-            <div className="item"><span className="grow">Default rest</span>
+            <div className="item"><span className="grow"><span className="t">Default rest</span></span>
               <select className="input" style={{ width: 110, height: 40 }} value={st.restSec} onChange={(e) => updateSettings({ restSec: +e.target.value })}>
                 {[30, 45, 60, 90, 120, 150, 180, 240, 300].map((s) => <option key={s} value={s}>{s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`}</option>)}
               </select>
@@ -123,11 +132,11 @@ export default function SettingsScreen() {
       <section className="section">
         <div className="section-title"><span>Data</span></div>
         <div className="list">
-          <Link to="/import" className="item"><span className="grow">Import a spreadsheet<span className="s">CSV or Excel, one row per set</span></span><Icon name="chev" size={18} /></Link>
-          <Link to="/exercises" className="item"><span className="grow">Exercise library</span><Icon name="chev" size={18} /></Link>
-          <button className="item" onClick={async () => download(await exportJSON(), `JIIM-backup-${stamp}.json`)}><span className="grow">Back up everything<span className="s">JSON file you can restore from</span></span><Icon name="update" size={18} /></button>
-          <button className="item" onClick={async () => download(await exportCSV(), `JIIM-sets-${stamp}.csv`)}><span className="grow">Export sets<span className="s">CSV, opens in Excel or Sheets</span></span><Icon name="update" size={18} /></button>
-          <button className="item" onClick={() => fileRef.current?.click()}><span className="grow">Restore from a backup</span><Icon name="chev" size={18} /></button>
+          <Link to="/import" className="item"><span className="grow"><span className="t">Import a spreadsheet</span><span className="s">CSV or Excel, one row per set</span></span><Icon name="chev" size={18} /></Link>
+          <Link to="/exercises" className="item"><span className="grow"><span className="t">Exercise library</span></span><Icon name="chev" size={18} /></Link>
+          <button className="item" onClick={async () => download(await exportJSON(), `JIIM-backup-${stamp}.json`)}><span className="grow"><span className="t">Back up everything</span><span className="s">JSON file you can restore from</span></span><Icon name="update" size={18} /></button>
+          <button className="item" onClick={async () => download(await exportCSV(), `JIIM-sets-${stamp}.csv`)}><span className="grow"><span className="t">Export sets</span><span className="s">CSV, opens in Excel or Sheets</span></span><Icon name="update" size={18} /></button>
+          <button className="item" onClick={() => fileRef.current?.click()}><span className="grow"><span className="t">Restore from a backup</span></span><Icon name="chev" size={18} /></button>
         </div>
         <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={async (e) => {
           const f = e.target.files?.[0];
@@ -139,12 +148,22 @@ export default function SettingsScreen() {
 
       {imports && imports.length > 0 && (
         <section className="section">
-          <div className="section-title"><span>Spreadsheet imports</span></div>
+          <div className="section-title">
+            <span>Spreadsheet imports</span>
+            <button disabled={fixing} onClick={async () => {
+              setFixing(true);
+              try {
+                const r = await fixImportedExercises(false);
+                toast(`Merged ${r.merged} exercise${r.merged === 1 ? '' : 's'}`);
+              } catch (e: any) { toast(e?.message ?? 'Could not fix imports'); }
+              setFixing(false);
+            }}>{fixing ? 'Fixing…' : 'Fix past names'}</button>
+          </div>
           <div className="list">
             {imports.map((i) => (
               <div key={i.batch} className="item">
-                <span className="grow">{fmtDate(i.at, { day: 'numeric', month: 'short', year: 'numeric' })}<span className="s">{i.sessions} workouts, {i.sets} sets</span></span>
-                <button className="btn sm danger" onClick={async () => { if (confirm('Remove everything from this import?')) { await undoImport(i.batch); toast('Import removed'); } }}>Undo</button>
+                <span className="grow"><span className="t">{fmtDate(i.at, { day: 'numeric', month: 'short', year: 'numeric' })}</span><span className="s">{i.sessions} workouts, {i.sets} sets</span></span>
+                <button className="btn sm danger" onClick={() => setUndoBatch(i.batch)}>Undo</button>
               </div>
             ))}
           </div>
@@ -154,16 +173,37 @@ export default function SettingsScreen() {
       <section className="section">
         <div className="section-title"><span>App</span></div>
         <div className="list">
-          <button className="item" onClick={update} disabled={checking}>
-            <span className="grow">Check for updates<span className="s">Version {APP_VERSION}</span></span>
+          <button className="item" onClick={updateInfo.ready ? applyUpdate : update} disabled={checking}>
+            <span className="grow"><span className="t">{updateInfo.ready ? 'Install available update' : 'Check for updates'}</span><span className="s">Version {APP_VERSION}</span></span>
+            {updateInfo.ready ? <span className="btn sm primary">Update</span> : <Icon name="sync" size={18} />}
+          </button>
+          <button className="item" onClick={async () => {
+            try {
+              const regs = await navigator.serviceWorker?.getRegistrations();
+              if (regs) for (const r of regs) await r.unregister();
+              if ('caches' in window) for (const k of await caches.keys()) await caches.delete(k);
+            } catch { /* ignore */ }
+            window.location.reload();
+          }}>
+            <span className="grow"><span className="t">Force reload app</span><span className="s">Clears cached app files (keeps all your workouts)</span></span>
             <Icon name="sync" size={18} />
           </button>
-          <div className="item"><span className="grow">Offline storage<span className="s">{persisted == null ? 'Checking' : persisted ? 'Protected from automatic clearing' : 'Install the app to protect it'}</span></span></div>
+          <div className="item"><span className="grow"><span className="t">Offline storage</span><span className="s">{persisted == null ? 'Checking' : persisted ? 'Protected from automatic clearing' : 'Install the app to protect it'}</span></span></div>
         </div>
         <p className="xs faint" style={{ padding: '12px 2px 0', lineHeight: 1.6 }}>
           Coach answers come from Google Gemini's free tier, where Google may use what is sent to improve its products. Only your workout numbers, exercise notes and any scan photo you take are sent. Exercise library: free-exercise-db, public domain.
         </p>
       </section>
+
+      <ConfirmSheet
+        open={!!undoBatch}
+        onClose={() => setUndoBatch(null)}
+        title="Undo spreadsheet import?"
+        message="This will remove all workouts and sets added by this import."
+        confirmLabel="Remove import"
+        danger
+        onConfirm={async () => { if (undoBatch) { await undoImport(undoBatch); toast('Import removed'); } }}
+      />
     </div>
   );
 }

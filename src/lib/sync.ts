@@ -23,9 +23,20 @@ export async function getAuth(): Promise<AuthSession | null> {
   return data.session;
 }
 
-export async function signIn() {
-  if (!supabase) return;
-  await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin + '/' } });
+export async function signIn(): Promise<string | null> {
+  if (!supabase) return 'Cloud sync is not configured.';
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo: window.location.origin + '/',
+      queryParams: { prompt: 'select_account' },
+    },
+  });
+  if (error) {
+    set('error', error.message);
+    return error.message;
+  }
+  return null;
 }
 export async function signOut() {
   await supabase?.auth.signOut();
@@ -93,6 +104,7 @@ async function doSync() {
     }
     await setKV('lastSync', Date.now());
     set('synced');
+    import('./social').then((m) => m.publishMyStats()).catch(() => {});
   } catch (e: any) {
     set('error', e?.message ?? String(e));
   }
@@ -134,6 +146,9 @@ export async function pendingCount(): Promise<number> {
 export function startSyncLoop() {
   setSyncHook(() => void syncNow());
   if (!supabase) return;
+  const params = new URLSearchParams(window.location.search);
+  const authErr = params.get('error_description') || params.get('error');
+  if (authErr) set('error', authErr);
   supabase.auth.onAuthStateChange((_e, s) => { if (s) void syncNow(); else set('signed-out'); });
   window.addEventListener('online', () => void syncNow());
   window.addEventListener('offline', () => set('offline'));

@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AccountRow } from './SettingsScreen';
 import { TrendChart } from '../components/charts';
-import { Icon, Seg, Sheet, toast, TopBar } from '../components/ui';
+import { Icon, plural, Seg, Sheet, toast, TopBar } from '../components/ui';
 import { callAI, photoToBase64 } from '../lib/ai';
 import { db, remove, save, type Metric, type Unit } from '../lib/db';
 import { useSettings } from '../lib/settings';
@@ -77,6 +77,7 @@ export default function BodyScreen() {
       <AccountRow />
 
       <div className="list" style={{ marginTop: 12 }}>
+        <Link to="/friends" className="item"><Icon name="friends" size={21} /><span className="grow">Friends &amp; Challenges</span><Icon name="chev" size={18} /></Link>
         <Link to="/history" className="item"><Icon name="history" size={21} /><span className="grow">Workout history</span><Icon name="chev" size={18} /></Link>
         <Link to="/exercises" className="item"><Icon name="list" size={21} /><span className="grow">Exercise library</span><Icon name="chev" size={18} /></Link>
         <Link to="/settings" className="item"><Icon name="settings" size={21} /><span className="grow">Settings</span><Icon name="chev" size={18} /></Link>
@@ -118,7 +119,7 @@ export default function BodyScreen() {
 
       {metrics.length > 0 && (
         <section className="section">
-          <div className="section-title"><span>Entries</span><span className="note">{wk.length} weigh-ins</span></div>
+          <div className="section-title"><span>Entries</span><span className="note">{wk.length ? plural(wk.length, 'weigh-in') : plural(metrics.length, 'entry', 'entries')}</span></div>
           <div className="list">
             {[...metrics].reverse().slice(0, 60).map((m) => (
               <button key={m.id} className="item" onClick={() => { setConf({}); setPhoto(null); setForm(m); }}>
@@ -150,7 +151,9 @@ function MetricForm({ initial, conf, photo, unit, onClose }: { initial: Partial<
     return o;
   });
   const [extra, setExtra] = useState(initial.extra ?? []);
+  const hasAny = FIELDS.some((f) => !isNaN(parseFloat((vals[f.k] ?? '').replace(',', '.')))) || extra.some((x) => !isNaN(x.value));
   const submit = async () => {
+    if (!hasAny) { toast('Enter at least one measurement'); return; }
     const rec: Partial<Metric> = { ...initial, date: new Date(date).getTime(), extra, source: initial.source ?? 'manual' };
     for (const f of FIELDS) {
       const n = parseFloat((vals[f.k] ?? '').replace(',', '.'));
@@ -190,7 +193,7 @@ function MetricForm({ initial, conf, photo, unit, onClose }: { initial: Partial<
       )}
       <div className="row" style={{ marginTop: 14 }}>
         {initial.id && <button className="btn danger" onClick={async () => { await remove('metrics', initial.id!); onClose(); }}>Delete</button>}
-        <button className="btn primary grow" onClick={submit}>Save</button>
+        <button className="btn primary grow" onClick={submit} disabled={!hasAny}>Save</button>
       </div>
     </Sheet>
   );

@@ -1,5 +1,6 @@
 import Papa from 'papaparse';
-import { db, SYNCED_TABLES, uid, type Effort, type Exercise, type SessionExercise, type Session, type Unit, type WSet } from './db';
+import { callAI } from './ai';
+import { db, SYNCED_TABLES, uid, type Effort, type Exercise, type ExType, type SessionExercise, type Session, type Unit, type WSet } from './db';
 import { isCalisthenicsName, MUSCLE_GROUP } from './library';
 import { toKg } from './units';
 
@@ -11,18 +12,21 @@ export const FIELD_LABEL: Record<Field, string> = {
 
 export interface Sheet { headers: string[]; rows: string[][] }
 
+export function parseSheetText(text: string): Sheet {
+  const rows = (Papa.parse<string[]>(text.trim(), { skipEmptyLines: true }).data as string[][]).map((r) => r.map((c) => String(c ?? '')));
+  const headers = (rows.shift() ?? []).map((h) => h.trim());
+  return { headers, rows: rows.filter((r) => r.some((c) => c.trim() !== '')) };
+}
+
 export async function readSheet(file: File): Promise<Sheet> {
-  let rows: string[][];
   if (/\.xlsx?$/i.test(file.name)) {
     const { readSheet: readXlsx } = await import('read-excel-file/browser');
     const data = await readXlsx(file);
-    rows = (data as any[]).map((r: any[]) => r.map((c) => (c instanceof Date ? c.toISOString().slice(0, 10) : c == null ? '' : String(c))));
-  } else {
-    const text = await file.text();
-    rows = (Papa.parse<string[]>(text, { skipEmptyLines: true }).data as string[][]).map((r) => r.map((c) => String(c ?? '')));
+    const rows = (data as any[]).map((r: any[]) => r.map((c) => (c instanceof Date ? c.toISOString().slice(0, 10) : c == null ? '' : String(c))));
+    const headers = (rows.shift() ?? []).map((h) => h.trim());
+    return { headers, rows: rows.filter((r) => r.some((c) => c.trim() !== '')) };
   }
-  const headers = (rows.shift() ?? []).map((h) => h.trim());
-  return { headers, rows: rows.filter((r) => r.some((c) => c.trim() !== '')) };
+  return parseSheetText(await file.text());
 }
 
 export function guessMapping(headers: string[]): { map: Field[]; unit: Unit } {
@@ -80,15 +84,36 @@ function effortFrom(rpe: string, notes: string): Effort {
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-export interface Match { name: string; exerciseId: string | null; candidates: Exercise[]; muscle: string }
+export interface Match {
+  name: string;
+  exerciseId: string | null;
+  candidates: Exercise[];
+  muscle: string;
+  createMeta?: { cleanName: string; type: ExType; equipment: string; primary: string };
+}
 
-/** Suggest library matches for each distinct exercise name (exact, then prefix, then token overlap). */
+const ABBR: [RegExp, string][] = [
+  [/\bdb\b/g, 'dumbbell'], [/\bbb\b/g, 'barbell'], [/\bohp\b/g, 'overhead shoulder press'],
+  [/\brdl\b/g, 'romanian deadlift'], [/\bez\b/g, 'e-z'], [/\bpullups?\b/g, 'pull-up'],
+  [/\bpushups?\b/g, 'push-up'], [/\bchinups?\b/g, 'chin-up'], [/\bpec deck\b/g, 'butterfly'],
+  [/\bcable fly(es)?\b/g, 'cable crossover'], [/\blat pulldowns?\b/g, 'wide-grip lat pulldown'],
+  [/\bbench press\b/g, 'barbell bench press - medium grip'],
+];
+
+const expandAbbr = (s: string) => {
+  let out = s.toLowerCase();
+  for (const [re, rep] of ABBR) out = out.replace(re, rep);
+  return out;
+};
+
+/** Suggest library matches for each distinct exercise name (exact, alias, then token overlap). */
 export async function matchExercises(names: string[], muscles: Map<string, string>): Promise<Match[]> {
   const all = (await db.exercises.toArray()).filter((e) => !e.deleted);
   return names.map((name) => {
-    const n = norm(name);
+    const exp = expandAbbr(name);
+    const n = norm(exp);
     const exact = all.find((e) => norm(e.name) === n || norm(e.name) === n + 's' || norm(e.name) + 's' === n);
-    const toks = name.toLowerCase().split(/[^a-z]+/).filter((t) => t.length > 2);
+    const toks = exp.split(/[^a-z]+/).filter((t) => t.length > 2);
     const scored = all
       .map((e) => {
         const en = e.name.toLowerCase();
@@ -101,8 +126,129 @@ export async function matchExercises(names: string[], muscles: Map<string, strin
       .sort((a, b) => b.sc - a.sc)
       .slice(0, 6)
       .map((x) => x.e);
-    return { name, exerciseId: exact?.id ?? null, candidates: exact ? [exact, ...scored.filter((c) => c.id !== exact.id)] : scored, muscle: muscles.get(name) ?? '' };
+    const best = exact ?? (scored[0] && norm(scored[0].name).includes(n) ? scored[0] : undefined);
+    return { name, exerciseId: best?.id ?? null, candidates: best ? [best, ...scored.filter((c) => c.id !== best.id)] : scored, muscle: muscles.get(name) ?? '' };
   });
+}
+
+export async function aiMatchExercises(matches: Match[]): Promise<Match[]> {
+  const unmatched = matches.filter((m) => !m.exerciseId);
+  if (!unmatched.length) return matches;
+  const all = (await db.exercises.toArray()).filter((e) => !e.deleted && !e.archived);
+  const byId = new Map(all.map((e) => [e.id, e]));
+  // Keep payload small & fast: send top local candidates + core exercises instead of all 760+
+  const picked = new Map<string, { id: string; name: string; muscle: string; equipment: string }>();
+  for (const m of unmatched) {
+    const qToks = m.name.toLowerCase().split(/[^a-z]+/).filter((t) => t.length > 2);
+    const ranked = all
+      .map((e) => {
+        const en = e.name.toLowerCase();
+        const hits = qToks.filter((t) => en.includes(t.replace(/s$/, ''))).length;
+        return { e, hits };
+      })
+      .filter((x) => x.hits > 0)
+      .sort((a, b) => b.hits - a.hits)
+      .slice(0, 8);
+    for (const c of m.candidates) picked.set(c.id, { id: c.id, name: c.name, muscle: c.primary[0] ?? '', equipment: c.equipment });
+    for (const r of ranked) picked.set(r.e.id, { id: r.e.id, name: r.e.name, muscle: r.e.primary[0] ?? '', equipment: r.e.equipment });
+  }
+  const raw = await callAI('match', {
+    queries: unmatched.map((m) => ({ name: m.name, muscle: m.muscle })),
+    library: [...picked.values()].slice(0, 120),
+  });
+  const parsed = JSON.parse(raw.replace(/^```json|```$/g, '').trim()) as {
+    results?: { query: string; action: 'map' | 'create'; exerciseId?: string; cleanName?: string; type?: ExType; equipment?: string; primary?: string }[];
+  };
+  const resMap = new Map((parsed.results ?? []).map((r) => [r.query.toLowerCase(), r]));
+  return matches.map((m) => {
+    if (m.exerciseId) return m;
+    const r = resMap.get(m.name.toLowerCase());
+    if (!r) return m;
+    if (r.action === 'map' && r.exerciseId && byId.has(r.exerciseId)) {
+      const ex = byId.get(r.exerciseId)!;
+      const candidates = [ex, ...m.candidates.filter((c) => c.id !== ex.id)];
+      return { ...m, exerciseId: ex.id, candidates };
+    }
+    if (r.action === 'create') {
+      return {
+        ...m,
+        createMeta: {
+          cleanName: r.cleanName?.trim() || m.name,
+          type: r.type === 'bodyweight' || r.type === 'hold' ? r.type : 'weight',
+          equipment: r.equipment?.trim() || 'other',
+          primary: r.primary?.trim() || m.muscle || 'other',
+        },
+      };
+    }
+    return m;
+  });
+}
+
+/** Merge/fix custom exercises created by earlier imports (like past 26 sessions) into matching library exercises. */
+export async function fixImportedExercises(useAI: boolean): Promise<{ merged: number; updated: number }> {
+  const allEx = (await db.exercises.toArray()).filter((e) => !e.deleted);
+  const importedCustom = allEx.filter((e) => e.source === 'custom' && e.importBatch);
+  if (!importedCustom.length) return { merged: 0, updated: 0 };
+
+  const muscles = new Map(importedCustom.map((e) => [e.name, e.primary[0] ?? '']));
+  let matches = await matchExercises(importedCustom.map((e) => e.name), muscles);
+  // Prevent matching to the same custom record itself
+  const libOnly = new Set(allEx.filter((e) => e.source === 'library').map((e) => e.id));
+  matches = matches.map((m) => ({
+    ...m,
+    exerciseId: m.exerciseId && libOnly.has(m.exerciseId) ? m.exerciseId : null,
+  }));
+  if (useAI) matches = await aiMatchExercises(matches);
+
+  const now = Date.now();
+  let merged = 0;
+  let updated = 0;
+  const matchByName = new Map(matches.map((m) => [m.name, m]));
+
+  for (const oldEx of importedCustom) {
+    const m = matchByName.get(oldEx.name);
+    if (!m) continue;
+    if (m.exerciseId && m.exerciseId !== oldEx.id) {
+      const targetId = m.exerciseId;
+      const [sxs, sets, goals, templates] = await Promise.all([
+        db.sx.where('exerciseId').equals(oldEx.id).toArray(),
+        db.sets.where('exerciseId').equals(oldEx.id).toArray(),
+        db.goals.where('exerciseId').equals(oldEx.id).toArray(),
+        db.templates.toArray(),
+      ]);
+      await db.transaction('rw', [db.sx, db.sets, db.goals, db.templates, db.exercises], async () => {
+        if (sxs.length) await db.sx.bulkPut(sxs.map((x) => ({ ...x, exerciseId: targetId, updatedAt: now, dirty: 1 })));
+        if (sets.length) await db.sets.bulkPut(sets.map((s) => ({ ...s, exerciseId: targetId, updatedAt: now, dirty: 1 })));
+        if (goals.length) await db.goals.bulkPut(goals.map((g) => ({ ...g, exerciseId: targetId, updatedAt: now, dirty: 1 })));
+        for (const t of templates) {
+          if (t.items.some((it) => it.exerciseId === oldEx.id)) {
+            await db.templates.put({
+              ...t,
+              items: t.items.map((it) => (it.exerciseId === oldEx.id ? { ...it, exerciseId: targetId } : it)),
+              updatedAt: now,
+              dirty: 1,
+            });
+          }
+        }
+        await db.exercises.put({ ...oldEx, deleted: 1, updatedAt: now, dirty: 1 });
+      });
+      merged++;
+    } else if (m.createMeta) {
+      const prim = muscleFromGroup(m.createMeta.primary);
+      await db.exercises.put({
+        ...oldEx,
+        name: m.createMeta.cleanName,
+        type: m.createMeta.type,
+        equipment: m.createMeta.equipment,
+        primary: [prim],
+        calisthenics: isCalisthenicsName(m.createMeta.cleanName) ? 1 : 0,
+        updatedAt: now,
+        dirty: 1,
+      });
+      updated++;
+    }
+  }
+  return { merged, updated };
 }
 
 export interface ImportPlan {
@@ -172,9 +318,21 @@ export async function runImport(plan: ImportPlan): Promise<{ batch: string; sess
   for (const m of plan.matches) {
     if (m.exerciseId) { exIds.set(m.name, m.exerciseId); continue; }
     const id = uid();
-    const prim = muscleFromGroup(m.muscle);
-    newEx.push({ ...base, id, name: m.name, type: 'weight', equipment: 'other', primary: [prim], secondary: [], source: 'custom',
-      calisthenics: isCalisthenicsName(m.name) ? 1 : 0, archived: 0 });
+    const meta = m.createMeta;
+    const finalName = meta?.cleanName || m.name;
+    const prim = muscleFromGroup(meta?.primary || m.muscle);
+    newEx.push({
+      ...base,
+      id,
+      name: finalName,
+      type: meta?.type ?? 'weight',
+      equipment: meta?.equipment ?? 'other',
+      primary: [prim],
+      secondary: [],
+      source: 'custom',
+      calisthenics: isCalisthenicsName(finalName) ? 1 : 0,
+      archived: 0,
+    });
     exIds.set(m.name, id);
   }
   const sessions = new Map<string, Session>();

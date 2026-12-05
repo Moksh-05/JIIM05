@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ExercisePicker } from '../components/ExercisePicker';
-import { Icon, Menu, Sheet, TopBar } from '../components/ui';
+import { ConfirmSheet, Icon, Menu, Sheet, TopBar } from '../components/ui';
 import { db, patch, remove, save, type Template } from '../lib/db';
 import { fmtDate } from '../lib/stats';
 import { activeSession, repeatSession, startSession } from '../lib/workout';
@@ -27,6 +27,7 @@ export default function TrainScreen() {
   const [pastDate, setPastDate] = useState(() => dateInput(Date.now() - 86400000));
   const [pastTpl, setPastTpl] = useState<string>('');
   const [menuFor, setMenuFor] = useState<Template | null>(null);
+  const [delTpl, setDelTpl] = useState<Template | null>(null);
 
   const start = async (t: Template | null) => {
     if (active) { nav(`/session/${active.id}`); return; }
@@ -54,6 +55,9 @@ export default function TrainScreen() {
       <div className="row" style={{ gap: 8, marginBottom: 4 }}>
         <button className="btn primary grow" onClick={() => start(null)}>{active ? 'Resume workout' : 'Start empty workout'}</button>
         <button className="btn" onClick={() => setPast(true)}>Log a past one</button>
+      </div>
+      <div style={{ marginTop: 8 }}>
+        <Link to="/import" className="xs ember" style={{ display: 'inline-block', padding: '2px 4px' }}>Have a 30-day or past workout sheet? Import CSV / Excel →</Link>
       </div>
       <section className="section">
         <div className="section-title"><span>Saved workouts</span><button onClick={newTemplate}>New</button></div>
@@ -96,8 +100,17 @@ export default function TrainScreen() {
         { label: 'Duplicate', onClick: () => save('templates', { name: menuFor.name + ' copy', items: menuFor.items, order: templates?.length ?? 0 }) },
         { label: 'Move up', onClick: () => move(menuFor, -1) },
         { label: 'Move down', onClick: () => move(menuFor, 1) },
-        { label: 'Delete', danger: true, onClick: () => confirm(`Delete “${menuFor.name}”? Past workouts stay.`) && remove('templates', menuFor.id) },
+        { label: 'Delete', danger: true, onClick: () => setDelTpl(menuFor) },
       ] : []} />
+      <ConfirmSheet
+        open={!!delTpl}
+        onClose={() => setDelTpl(null)}
+        title={`Delete “${delTpl?.name ?? ''}”?`}
+        message="Past workouts logged from this template will stay in your history."
+        confirmLabel="Delete"
+        danger
+        onConfirm={() => { if (delTpl) remove('templates', delTpl.id); }}
+      />
       <Sheet open={past} onClose={() => setPast(false)} title="Add a past workout">
         <p className="small muted" style={{ marginTop: 0 }}>For workouts you forgot to log. It is marked as added later and counts in all charts at its real date.</p>
         <div className="field"><label>Date and time</label><input className="input" type="datetime-local" value={pastDate} onChange={(e) => setPastDate(e.target.value)} max={dateInput(Date.now())} /></div>
@@ -136,22 +149,23 @@ export function TemplateScreen() {
       </div>
       <div className="section-title">Exercises</div>
       <div className="list">
+        {items.length === 0 && <div className="item muted small">No exercises yet. Tap below to build this workout.</div>}
         {items.map((it, i) => (
           <div key={i} className="item">
             <div className="grow">
-              <div className="ellipsis">{exs.get(it.exerciseId)?.name ?? 'Unknown'}</div>
+              <div className="ellipsis t">{exs.get(it.exerciseId)?.name ?? 'Unknown'}</div>
               <div className="row xs muted" style={{ marginTop: 6, gap: 6 }}>
                 <button className="btn sm" onClick={() => setItems(items.map((x, k) => (k === i ? { ...x, sets: Math.max(1, x.sets - 1) } : x)))}>−</button>
-                <span className="num" style={{ minWidth: 48, textAlign: 'center' }}>{it.sets} sets</span>
+                <span className="num" style={{ minWidth: 48, textAlign: 'center' }}>{it.sets} {it.sets === 1 ? 'set' : 'sets'}</span>
                 <button className="btn sm" onClick={() => setItems(items.map((x, k) => (k === i ? { ...x, sets: x.sets + 1 } : x)))}>+</button>
               </div>
             </div>
-            <button className="icon-btn" onClick={() => { if (i > 0) { const n = [...items]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; setItems(n); } }} aria-label="Move up"><Icon name="up" /></button>
+            {i > 0 && <button className="icon-btn" onClick={() => { const n = [...items]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; setItems(n); }} aria-label="Move up"><Icon name="up" /></button>}
             <button className="icon-btn" onClick={() => setItems(items.filter((_, k) => k !== i))} aria-label="Remove"><Icon name="close" /></button>
           </div>
         ))}
       </div>
-      <button className="btn block" onClick={() => setPicker(true)}><Icon name="plus" size={18} /> Add exercises</button>
+      <button className="btn block" style={{ marginTop: 14 }} onClick={() => setPicker(true)}><Icon name="plus" size={18} /> Add exercises</button>
       <p className="xs muted">Weights and reps are filled in automatically from the last time you did each exercise.</p>
       <ExercisePicker open={picker} onClose={() => setPicker(false)} onPick={(ids) => setItems([...items, ...ids.map((e) => ({ exerciseId: e, sets: 3 }))])} />
     </div>

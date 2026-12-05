@@ -110,7 +110,7 @@ export async function overload(r: Range): Promise<{ groups: GroupOverload[]; sta
   return { groups, stalled: rows.filter((x) => x.stalled), from };
 }
 
-export const VERDICT_LABEL: Record<Verdict, string> = { yes: 'Overloading', partly: 'Partly', no: 'Not yet', none: 'No data' };
+export const VERDICT_LABEL: Record<Verdict, string> = { yes: 'Overloading', partly: 'Partly', no: 'Not yet', none: 'Need 2+ sessions' };
 
 // ---------- month calendar ----------
 
@@ -147,6 +147,7 @@ export const setScoreBodyKg = (kg: number | null) => { if (kg && kg > 20) bodyKg
 
 /** One number for how strong a set is: estimated 1-rep max for weighted lifts, load-adjusted reps for bodyweight, seconds for holds. */
 function score(s: WSet, type: Exercise['type']): number {
+  if (type === 'cardio') return (s.distanceKm ?? 0) * 1000 + (s.seconds ?? 0);
   const reps = s.reps ?? 0;
   const rir = s.effort == null || s.effort < 0 ? 0 : s.effort;
   if (type === 'hold') return (s.seconds ?? 0) * (1 + Math.max(0, s.weightKg ?? 0) / bodyKgForScore);
@@ -169,12 +170,16 @@ export async function strengthTrend(r: Range): Promise<{ points: { t: number; v:
   for (const [id, ss] of byEx) {
     const ex = exMap.get(id);
     if (!ex) continue;
-    const g = bySession(ss).map((x) => ({ t: x.date, best: Math.max(...working(x.sets).map((s) => score(s, ex.type))) })).filter((x) => x.best > 0);
+    const g = bySession(ss).map((x) => ({ t: x.date, best: Math.max(0, ...working(x.sets).map((s) => score(s, ex.type))) })).filter((x) => Number.isFinite(x.best) && x.best > 0);
     const inP = g.filter((x) => x.t >= from);
     if (!inP.length) continue;
     const before = g.filter((x) => x.t < from).pop();
     const base = before ?? inP[0];
-    for (const x of inP) events.push({ t: x.t, ex: id, ratio: x.best / base.best });
+    if (!base || base.best <= 0) continue;
+    for (const x of inP) {
+      const ratio = x.best / base.best;
+      if (Number.isFinite(ratio) && ratio > 0) events.push({ t: x.t, ex: id, ratio });
+    }
   }
   events.sort((a, b) => a.t - b.t);
   const cur = new Map<string, number>();
