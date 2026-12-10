@@ -9,6 +9,7 @@ import { GROUPS, IMG_BASE, MUSCLE_GROUP } from '../lib/library';
 import { exerciseHistory, isStalled, STATUS_LABEL, working } from '../lib/progression';
 import { useSettings } from '../lib/settings';
 import { computePRs, fmtDate, sideBalance } from '../lib/stats';
+import { nextTarget, repMaxTable } from '../lib/coach';
 import { fmtW } from '../lib/units';
 import { statusChip } from './SummaryScreen';
 
@@ -107,6 +108,8 @@ export function ExerciseDetail() {
   const pr = computePRs(sets, ex);
   const stalled = isStalled(hist);
   const bal = sideBalance(sets, ex);
+  const lastSession = hist.length ? sets.filter((s) => s.sessionId === hist[hist.length - 1].sessionId) : [];
+  const next = nextTarget(lastSession, ex, st.unit);
   const u = st.unit;
   const series = hist.map((h) => {
     const w = working(sets.filter((s) => s.sessionId === h.sessionId));
@@ -137,6 +140,13 @@ export function ExerciseDetail() {
           </div>
         </div>
       ) : <Empty title="Not logged yet">PRs and charts appear after your first session.</Empty>}
+      {next && (
+        <div className="card">
+          <h3>Next session target</h3>
+          <div className="mid">{ex.type === 'hold' ? `${next.seconds} s` : `${next.weightKg && ex.type === 'weight' ? fmtW(next.weightKg, u) + ' × ' : next.weightKg ? '+' + fmtW(next.weightKg, u) + ' × ' : ''}${next.reps} reps`}</div>
+          <div className="small muted" style={{ marginTop: 6 }}>{next.why}. Based on your best set last session and how many reps you had left.</div>
+        </div>
+      )}
       {bal && (
         <div className="card">
           <h3>Left vs right</h3>
@@ -153,6 +163,15 @@ export function ExerciseDetail() {
           <div className="small muted" style={{ marginTop: 12 }}>
             {bal.weaker ? <>Your {bal.weaker === 'L' ? 'left' : 'right'} side is {bal.gapPct}% behind in the last session ({fmtDate(bal.lastDate)}). {bal.gapPct >= 10 ? 'Start with the weaker side and match its reps on the stronger one.' : 'That is a small gap.'}</> : 'Both sides matched in the last session.'}
           </div>
+        </div>
+      )}
+      {ex.type === 'weight' && pr.bestE1rm && (
+        <div className="card">
+          <h3>Rep maxes</h3>
+          <div className="rm-grid">
+            {repMaxTable(pr.bestE1rm.value).map((r) => <div key={r.reps}><div className="v num">{fmtW(r.kg, u, false)}</div><div className="l">{r.reps} rep{r.reps > 1 ? 's' : ''}</div></div>)}
+          </div>
+          <div className="xs muted" style={{ marginTop: 10 }}>Estimated from your best set ({fmtW(pr.bestE1rm.value, u)} est. 1RM, Epley formula). Estimates get less accurate above about 10 reps.</div>
         </div>
       )}
       {series.length > 1 && (

@@ -200,3 +200,34 @@ export async function repeatSession(sessionId: string): Promise<string> {
   }
   return startSession({ id: src.templateId ?? undefined, name: src.name, items } as Template);
 }
+
+/** Insert a calculated warm-up ramp before the working sets (both sides for unilateral exercises). */
+export async function addWarmups(x: SessionExercise, plan: { weightKg: number; reps: number }[]) {
+  if (!plan.length) return;
+  const ex = await db.exercises.get(x.exerciseId);
+  const uni = isUnilateral(ex);
+  const session = (await db.sessions.get(x.sessionId))!;
+  const sets = (await db.sets.where('sxId').equals(x.id).toArray()).filter((s) => !s.deleted);
+  for (const s of sets) await patch('sets', s.id, { order: s.order + plan.length });
+  for (let i = 0; i < plan.length; i++) {
+    const pair = uni ? uid().slice(0, 8) : null;
+    for (const side of uni ? (['L', 'R'] as Side[]) : [null]) {
+      await save<Partial<WSet>>('sets', {
+        sxId: x.id, sessionId: x.sessionId, exerciseId: x.exerciseId, date: session.startedAt, order: i + 1, kind: 'warmup',
+        weightKg: plan[i].weightKg, reps: plan[i].reps, seconds: null, effort: null, unit: x.unit, done: 0, side, pair,
+      });
+    }
+  }
+}
+
+/** Swap an exercise that has nothing logged yet for another, keeping its place, set count, rest and superset. */
+export async function replaceExercise(x: SessionExercise, exerciseId: string): Promise<boolean> {
+  const sets = (await db.sets.where('sxId').equals(x.id).toArray()).filter((s) => !s.deleted);
+  if (sets.some((s) => s.done)) return false;
+  const n = new Set(sets.filter((s) => s.kind === 'working').map((s) => s.pair ?? s.id)).size || 3;
+  for (const s of sets) await remove('sets', s.id);
+  await remove('sx', x.id);
+  const id = await addExercise(x.sessionId, exerciseId, n, x.restSec);
+  await patch('sx', id, { order: x.order, group: x.group ?? null });
+  return true;
+}

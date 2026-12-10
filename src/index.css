@@ -401,3 +401,25 @@ button.chip.on { background: var(--ember); color: #1a0d04; }
   .main > .card, .main > .list, .main > section, .main > .ex-card { animation: rise 0.22s ease both; }
   @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 }
+
+/* next-session target */
+.target-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: -4px 4px 10px; font-size: 12.5px; color: var(--muted); }
+.target-line .lbl { font-size: 10.5px; font-weight: 760; letter-spacing: .06em; text-transform: uppercase; color: var(--ember); background: var(--ember-soft); padding: 2px 6px; border-radius: 5px; }
+.target-line .num { color: var(--text); font-weight: 680; }
+.target-line .num b { font-size: 10.5px; margin-right: 4px; }
+.target-line .side-L { color: #8db4ff; } .target-line .side-R { color: var(--ember); }
+.target-line .why { flex-basis: 100%; font-size: 11.5px; color: var(--faint); }
+
+/* sets per muscle */
+.mrow { display: grid; grid-template-columns: 92px 1fr 34px; align-items: center; gap: 10px; padding: 5px 0; }
+.mname { font-size: 12.5px; color: var(--muted); text-transform: capitalize; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mbar { position: relative; height: 10px; border-radius: 6px; background: var(--l2); overflow: hidden; }
+.mbar .band { position: absolute; left: calc(10 / 24 * 100%); width: calc(10 / 24 * 100%); top: 0; bottom: 0; background: rgba(69, 212, 131, 0.12); }
+.mbar .last { position: absolute; left: 0; top: 6px; bottom: 0; background: var(--l4); border-radius: 6px; }
+.mbar .now { position: absolute; left: 0; top: 0; height: 6px; background: var(--ember); border-radius: 6px; }
+.mbar .now.ok { background: var(--up); }
+.mval { text-align: right; font-weight: 680; font-size: 13px; }
+
+.rm-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 8px; }
+.rm-grid .v { font-size: 19px; font-weight: 740; font-stretch: 74%; }
+.rm-grid .l { font-size: 11.5px; color: var(--muted); }

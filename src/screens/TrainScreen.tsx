@@ -9,6 +9,8 @@ import { activeSession, repeatSession, startSession } from '../lib/workout';
 import { liveSessions } from '../lib/stats';
 import { dateInput } from './SessionScreen';
 
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
 export default function TrainScreen() {
   const nav = useNavigate();
   const active = useLiveQuery(() => activeSession(), []);
@@ -29,6 +31,7 @@ export default function TrainScreen() {
   const [menuFor, setMenuFor] = useState<Template | null>(null);
   const [delTpl, setDelTpl] = useState<Template | null>(null);
   const [starting, setStarting] = useState(false);
+  const [schedFor, setSchedFor] = useState<Template | null>(null);
 
   const start = async (t: Template | null) => {
     if (starting) return;
@@ -77,7 +80,7 @@ export default function TrainScreen() {
                 <button className="grow" style={{ textAlign: 'left', minWidth: 0 }} onClick={() => nav(`/template/${t.id}`)}>
                   <div className="t ellipsis">{t.name}</div>
                   <div className="s ellipsis">{t.items.map((i) => names?.get(i.exerciseId)).filter(Boolean).join(', ') || 'No exercises yet'}</div>
-                  {lastUsed?.get(t.id) && <div className="s faint">Last done {fmtDate(lastUsed.get(t.id)!)}</div>}
+                  {(lastUsed?.get(t.id) || t.days?.length) ? <div className="s faint">{[t.days?.length ? DAYS.filter((_, i) => t.days!.includes(i)).join(' ') : '', lastUsed?.get(t.id) ? `Last done ${fmtDate(lastUsed.get(t.id)!)}` : ''].filter(Boolean).join(' · ')}</div> : null}
                 </button>
                 <button className="icon-btn" onClick={() => setMenuFor(t)} aria-label="Options"><Icon name="more" /></button>
                 <button className="btn sm primary" disabled={starting} onClick={() => start(t)}>Start</button>
@@ -104,11 +107,25 @@ export default function TrainScreen() {
       )}
       <Menu open={!!menuFor} onClose={() => setMenuFor(null)} items={menuFor ? [
         { label: 'Edit', onClick: () => nav(`/template/${menuFor.id}`) },
+        { label: 'Schedule days', hint: menuFor.days?.length ? DAYS.filter((_, i) => menuFor.days!.includes(i)).join(' ') : '', onClick: () => setSchedFor(menuFor) },
         { label: 'Duplicate', onClick: () => save('templates', { name: menuFor.name + ' copy', items: menuFor.items, order: templates?.length ?? 0 }) },
         { label: 'Move up', onClick: () => move(menuFor, -1) },
         { label: 'Move down', onClick: () => move(menuFor, 1) },
         { label: 'Delete', danger: true, onClick: () => setDelTpl(menuFor) },
       ] : []} />
+      <Sheet open={!!schedFor} onClose={() => setSchedFor(null)} title={`Schedule ${schedFor?.name ?? ''}`}>
+        <p className="small muted" style={{ marginTop: 0 }}>Pick the days you do this workout. It shows up on the dashboard as today's workout, one tap to start.</p>
+        <div className="chips">
+          {DAYS.map((d, i) => {
+            const on = !!templates?.find((x) => x.id === schedFor?.id)?.days?.includes(i);
+            return <button key={d} className={'chip' + (on ? ' on' : '')} style={{ height: 44, minWidth: 48, justifyContent: 'center' }} onClick={() => {
+              const cur = templates?.find((x) => x.id === schedFor?.id)?.days ?? [];
+              if (schedFor) patch('templates', schedFor.id, { days: on ? cur.filter((x) => x !== i) : [...cur, i].sort() });
+            }}>{d}</button>;
+          })}
+        </div>
+        <button className="btn primary block" style={{ marginTop: 16 }} onClick={() => setSchedFor(null)}>Done</button>
+      </Sheet>
       <ConfirmSheet
         open={!!delTpl}
         onClose={() => setDelTpl(null)}

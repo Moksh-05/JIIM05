@@ -78,6 +78,7 @@ export default function BodyScreen() {
 
       <div className="list" style={{ marginTop: 12 }}>
         <Link to="/friends" className="item"><Icon name="friends" size={21} /><span className="grow">Friends &amp; Challenges</span><Icon name="chev" size={18} /></Link>
+        <Link to="/prs" className="item"><Icon name="medal" size={21} /><span className="grow">Personal records</span><Icon name="chev" size={18} /></Link>
         <Link to="/history" className="item"><Icon name="history" size={21} /><span className="grow">Workout history</span><Icon name="chev" size={18} /></Link>
         <Link to="/exercises" className="item"><Icon name="list" size={21} /><span className="grow">Exercise library</span><Icon name="chev" size={18} /></Link>
         <Link to="/settings" className="item"><Icon name="settings" size={21} /><span className="grow">Settings</span><Icon name="chev" size={18} /></Link>

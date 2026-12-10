@@ -19,6 +19,7 @@ import HistoryScreen from './screens/HistoryScreen';
 import SessionScreen from './screens/SessionScreen';
 import SettingsScreen, { useSync } from './screens/SettingsScreen';
 import SummaryScreen from './screens/SummaryScreen';
+import PRScreen from './screens/PRScreen';
 import TrainScreen, { TemplateScreen } from './screens/TrainScreen';
 
 const ImportScreen = lazy(() => import('./screens/ImportScreen'));
@@ -128,6 +129,7 @@ function Shell() {
         <Route path="/body" element={<BodyScreen />} />
         <Route path="/profile" element={<BodyScreen />} />
         <Route path="/ai" element={<AIScreen />} />
+        <Route path="/prs" element={<PRScreen />} />
         <Route path="/overload" element={<OverloadScreen />} />
         <Route path="/exercises" element={<ExercisesScreen />} />
         <Route path="/exercise/:id" element={<ExerciseDetail />} />

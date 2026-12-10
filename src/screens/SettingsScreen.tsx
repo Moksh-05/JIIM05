@@ -136,6 +136,8 @@ export default function SettingsScreen() {
               </select>
             </div>
           )}
+          {st.restOn && <div className="item"><span className="grow"><span className="t">Rest timer sound</span><span className="s">Short beep plus vibration when rest ends</span></span><Toggle on={st.restSound} onChange={(v) => updateSettings({ restSound: v })} /></div>}
+          <div className="item"><span className="grow"><span className="t">Keep screen on during workouts</span><span className="s">Stops the phone locking between sets</span></span><Toggle on={st.keepAwake} onChange={(v) => updateSettings({ keepAwake: v })} /></div>
         </div>
       </section>
 

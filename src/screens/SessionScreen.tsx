@@ -3,7 +3,8 @@ import { memo, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ExercisePicker } from '../components/ExercisePicker';
 import { PlateCalc } from '../components/PlateCalc';
-import { startRest, stopRest } from '../components/RestTimer';
+import { primeAudio, startRest, stopRest } from '../components/RestTimer';
+import { nextTarget, warmupPlan } from '../lib/coach';
 import { ConfirmSheet, Icon, Menu, Sheet, toast, TopBar } from '../components/ui';
 import { db, patch, remove, type Effort, type Exercise, type SessionExercise, type Side, type Unit, type WSet } from '../lib/db';
 import { bySetOrder, isUnilateral, SIDE_LABEL } from '../lib/unilateral';
@@ -11,7 +12,7 @@ import { compareSet, working } from '../lib/progression';
 import { useSettings } from '../lib/settings';
 import { prsHitBy } from '../lib/stats';
 import { fmtW, fromKg, inputVal, toKg } from '../lib/units';
-import { addExercise, addSet, deleteSession, finishSession, lastSets, moveExercise, sessionToTemplate, setSessionDate, setUnilateral, toggleSuperset } from '../lib/workout';
+import { addExercise, addSet, deleteSession, finishSession, lastSets, addWarmups, moveExercise, replaceExercise, sessionToTemplate, setSessionDate, setUnilateral, toggleSuperset } from '../lib/workout';
 
 export const dateInput = (t: number) => {
   const d = new Date(t);
@@ -28,6 +29,22 @@ function Elapsed({ from }: { from: number }) {
   return <span className="num">{h ? `${h}:${String(m).padStart(2, '0')}` : m}:{String(s % 60).padStart(2, '0')}</span>;
 }
 
+/** Keep the screen on during a live workout (Screen Wake Lock API; silently does nothing where unsupported). */
+function useWakeLock(on: boolean) {
+  useEffect(() => {
+    if (!on || !('wakeLock' in navigator)) return;
+    let lock: any = null;
+    let stopped = false;
+    const get = async () => {
+      if (document.visibilityState !== 'visible' || stopped) return;
+      try { lock = await (navigator as any).wakeLock.request('screen'); } catch { /* battery saver or denied */ }
+    };
+    void get();
+    document.addEventListener('visibilitychange', get);
+    return () => { stopped = true; document.removeEventListener('visibilitychange', get); lock?.release?.().catch(() => {}); };
+  }, [on]);
+}
+
 export default function SessionScreen() {
   const { id = '' } = useParams();
   const nav = useNavigate();
@@ -41,6 +58,8 @@ export default function SessionScreen() {
   const [rirHelp, setRirHelp] = useState(false);
   const [edit, setEdit] = useState<null | 'name' | 'date' | 'notes'>(null);
   const [val, setVal] = useState('');
+  const isLive = session != null && !session.deleted && session.endedAt == null;
+  useWakeLock(isLive && settings.keepAwake);
 
   if (session === undefined || !sxs || !sets) return null;
   if (!session || session.deleted) return <div className="main"><TopBar title="Workout" back /><div className="empty">This workout was deleted.</div></div>;
@@ -141,6 +160,7 @@ const ExerciseBlock = memo(function ExerciseBlock({ x, sets, startedAt, live, gr
   const [menu, setMenu] = useState(false);
   const [restEdit, setRestEdit] = useState(false);
   const [plates, setPlates] = useState(false);
+  const [swap, setSwap] = useState(false);
   const [note, setNote] = useState(x.note ?? '');
   useEffect(() => { setNote(x.note ?? ''); }, [x.note]);
   const sorted = useMemo(() => [...sets].sort(bySetOrder), [sets]);
@@ -160,6 +180,18 @@ const ExerciseBlock = memo(function ExerciseBlock({ x, sets, startedAt, live, gr
   const prevWarm = prev ? prev.sets.filter((s) => s.kind === 'warmup') : [];
   let wi = 0, wu = 0;
   const rest = x.restSec ?? settings.restSec;
+  // cheap: a handful of rows, so computed per render rather than with a hook after the early return
+  const target = (() => {
+    if (!prev || !live) return null;
+    const sides = uni ? (['L', 'R'] as const) : [null];
+    const out = sides.map((sd) => {
+      const rows = sd ? prev.sets.filter((p) => p.side === sd || !p.side) : prev.sets;
+      const t = nextTarget(rows, ex, x.unit);
+      return t ? { side: sd, t } : null;
+    }).filter(Boolean) as { side: 'L' | 'R' | null; t: NonNullable<ReturnType<typeof nextTarget>> }[];
+    return out.length ? out : null;
+  })();
+  const firstWorkKg = sorted.find((r) => r.kind === 'working' && r.weightKg)?.weightKg ?? null;
   /** Same side last time; falls back to rows logged without a side. */
   const pick = (list: WSet[], idx: number, side: Side | null | undefined) => {
     if (!side) return list.filter((p) => !p.side || p.side === 'L')[idx];
@@ -178,6 +210,19 @@ const ExerciseBlock = memo(function ExerciseBlock({ x, sets, startedAt, live, gr
         ) : null}
         <button className="icon-btn" onClick={() => setMenu(true)} aria-label="Exercise options"><Icon name="more" /></button>
       </div>
+      {target && (
+        <div className="target-line" title={target[0].t.why}>
+          <span className="lbl">Next</span>
+          {target.map(({ side, t }) => (
+            <span key={side ?? 'x'} className="num">
+              {side && <b className={'side-' + side}>{side}</b>}
+              {t.weightKg != null && ex.type !== 'bodyweight' ? `${fmtW(t.weightKg, x.unit, false)} × ` : t.weightKg ? `+${fmtW(t.weightKg, x.unit, false)} × ` : ''}
+              {ex.type === 'hold' ? `${t.seconds}s` : t.reps}
+            </span>
+          ))}
+          <span className="why">{target[0].t.why}</span>
+        </div>
+      )}
       <div className="set-grid set-head">
         <div>Set</div>
         <div>{ex.type === 'cardio' ? (x.unit === 'lb' ? 'mi' : 'km') : ex.type === 'weight' ? x.unit : `+${x.unit}`}</div>
@@ -206,6 +251,11 @@ const ExerciseBlock = memo(function ExerciseBlock({ x, sets, startedAt, live, gr
         onChange={(e) => setNote(e.target.value)} onBlur={() => note !== (x.note ?? '') && patch('sx', x.id, { note })} />
       <Menu open={menu} onClose={() => setMenu(false)} items={[
         { label: uni ? 'Log as one side (not left/right)' : 'Track left and right separately', onClick: () => setUnilateral(x, !uni) },
+        ...(ex.type === 'weight' && firstWorkKg ? [{ label: 'Add warm-up ramp', hint: 'auto', onClick: async () => {
+          const plan = warmupPlan(firstWorkKg, ex, x.unit);
+          if (!plan.length) { toast('Working weight is too light for a ramp'); return; }
+          await addWarmups(x, plan);
+        } }] : []),
         { label: 'Add warm-up set', onClick: () => addSet(x, 'warmup') },
         { label: 'Add drop set', onClick: () => addSet(x, 'drop') },
         ...(!isLast || x.group ? [{ label: x.group ? 'Remove superset' : 'Superset with next exercise', onClick: async () => { if ((await toggleSuperset(x)) === false) toast('Add another exercise below first'); } }] : []),
@@ -213,8 +263,10 @@ const ExerciseBlock = memo(function ExerciseBlock({ x, sets, startedAt, live, gr
         { label: 'Rest timer for this exercise', hint: `${rest}s`, onClick: () => setRestEdit(true) },
         ...(!isFirst ? [{ label: 'Move up', onClick: () => moveExercise(x, -1) }] : []),
         ...(!isLast ? [{ label: 'Move down', onClick: () => moveExercise(x, 1) }] : []),
+        { label: 'Replace exercise', onClick: () => { if (sets.some((s) => s.done)) toast('Untick or delete logged sets first'); else setSwap(true); } },
         { label: 'Remove exercise', danger: true, onClick: async () => { for (const s of sets) await remove('sets', s.id); await remove('sx', x.id); } },
       ]} />
+      <ExercisePicker open={swap} multi={false} onClose={() => setSwap(false)} onPick={async ([id]) => { if (id && id !== x.exerciseId) await replaceExercise(x, id); }} />
       <PlateCalc open={plates} onClose={() => setPlates(false)} unit={x.unit}
         initial={(() => { const w = sorted.find((r) => r.kind === 'working' && r.weightKg)?.weightKg; return w ? fromKg(w, x.unit) : null; })()} />
       <Sheet open={restEdit} onClose={() => setRestEdit(false)} title={`Rest after ${ex.name}`}>
@@ -272,7 +324,7 @@ function SetRow({ s, ex, unit, label, prev, rest, live, side, mate }: { s: WSet;
     // the other side usually uses the same load: fill it in if it is still empty
     if (mate && !mate.done && mate.weightKg == null && p.weightKg != null) await patch('sets', mate.id, { weightKg: p.weightKg, unit });
     navigator.vibrate?.(15);
-    if (live && rest > 0) startRest(rest);
+    if (live && rest > 0) { primeAudio(); startRest(rest); }
     if (s.kind === 'working') {
       const earlier = (await db.sets.where('exerciseId').equals(ex.id).toArray()).filter((o) => !o.deleted && o.done && o.kind === 'working' && (o.date < s.date || (o.sessionId === s.sessionId && o.order < s.order)));
       const prs = prsHitBy({ ...s, ...p, done: 1 }, earlier, ex);
