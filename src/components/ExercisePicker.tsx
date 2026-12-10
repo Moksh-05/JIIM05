@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'react';
 import { db, save, type Exercise, type ExType } from '../lib/db';
 import { GROUPS, isCalisthenicsName, isTrueCalisthenics, MUSCLE_GROUP, MUSCLES } from '../lib/library';
+import { isUnilateral } from '../lib/unilateral';
 import { Icon, Seg, Sheet, Toggle } from './ui';
 
 export function ExercisePicker({ open, onClose, onPick, multi = true, calisthenicsOnly = false }: { open: boolean; onClose: () => void; onPick: (ids: string[]) => void; multi?: boolean; calisthenicsOnly?: boolean }) {
@@ -84,17 +85,19 @@ export function ExerciseForm({ initialName = '', existing, onDone }: { initialNa
   const [muscle, setMuscle] = useState(existing?.primary[0] ?? 'chest');
   const [equipment, setEquipment] = useState(existing?.equipment ?? 'machine');
   const [cali, setCali] = useState(existing ? !!existing.calisthenics : isCalisthenicsName(initialName));
+  const [uni, setUni] = useState(existing ? isUnilateral(existing) : isUnilateral({ name: initialName }));
+  const [uniTouched, setUniTouched] = useState(!!existing);
   const submit = async () => {
     if (!name.trim()) return;
     const rec = await save<Partial<Exercise>>('exercises', {
       ...(existing ?? { source: 'custom', secondary: [], archived: 0 }),
-      name: name.trim(), type, primary: [muscle, ...(existing?.primary.slice(1) ?? [])], equipment, calisthenics: cali ? 1 : 0,
+      name: name.trim(), type, primary: [muscle, ...(existing?.primary.slice(1) ?? [])], equipment, calisthenics: cali ? 1 : 0, unilateral: uni ? 1 : 0,
     });
     onDone(rec.id);
   };
   return (
     <div>
-      <div className="field"><label>Name</label><input className="input" value={name} onChange={(e) => { setName(e.target.value); if (!existing) setCali(isCalisthenicsName(e.target.value)); }} /></div>
+      <div className="field"><label>Name</label><input className="input" value={name} onChange={(e) => { setName(e.target.value); if (!existing) setCali(isCalisthenicsName(e.target.value)); if (!uniTouched) setUni(isUnilateral({ name: e.target.value })); }} /></div>
       <div className="field"><label>What you log</label>
         <Seg value={type} onChange={setType} options={[{ v: 'weight', l: 'Weight × reps' }, { v: 'bodyweight', l: 'Bodyweight' }, { v: 'hold', l: 'Hold' }, { v: 'cardio', l: 'Cardio' }]} />
       </div>
@@ -111,6 +114,10 @@ export function ExerciseForm({ initialName = '', existing, onDone }: { initialNa
       <div className="row between" style={{ margin: '6px 0 18px' }}>
         <div><div>Calisthenics</div><div className="xs muted">Shows in the Calisthenics tab with its PRs</div></div>
         <Toggle on={cali} onChange={setCali} />
+      </div>
+      <div className="row between" style={{ margin: '0 0 18px' }}>
+        <div><div>Unilateral (one side at a time)</div><div className="xs muted">Log sets, reps and effort for left and right separately</div></div>
+        <Toggle on={uni} onChange={(v) => { setUni(v); setUniTouched(true); }} />
       </div>
       <div className="row">
         <button className="btn ghost" onClick={() => onDone(null)}>Cancel</button>

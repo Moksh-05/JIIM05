@@ -2,14 +2,16 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { memo, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ExercisePicker } from '../components/ExercisePicker';
+import { PlateCalc } from '../components/PlateCalc';
 import { startRest, stopRest } from '../components/RestTimer';
 import { ConfirmSheet, Icon, Menu, Sheet, toast, TopBar } from '../components/ui';
-import { db, patch, remove, type Effort, type Exercise, type SessionExercise, type Unit, type WSet } from '../lib/db';
+import { db, patch, remove, type Effort, type Exercise, type SessionExercise, type Side, type Unit, type WSet } from '../lib/db';
+import { bySetOrder, isUnilateral, SIDE_LABEL } from '../lib/unilateral';
 import { compareSet, working } from '../lib/progression';
 import { useSettings } from '../lib/settings';
 import { prsHitBy } from '../lib/stats';
 import { fmtW, fromKg, inputVal, toKg } from '../lib/units';
-import { addExercise, addSet, deleteSession, finishSession, lastSets, moveExercise, sessionToTemplate, setSessionDate, toggleSuperset } from '../lib/workout';
+import { addExercise, addSet, deleteSession, finishSession, lastSets, moveExercise, sessionToTemplate, setSessionDate, setUnilateral, toggleSuperset } from '../lib/workout';
 
 export const dateInput = (t: number) => {
   const d = new Date(t);
@@ -138,19 +140,38 @@ const ExerciseBlock = memo(function ExerciseBlock({ x, sets, startedAt, live, gr
   const settings = useSettings();
   const [menu, setMenu] = useState(false);
   const [restEdit, setRestEdit] = useState(false);
+  const [plates, setPlates] = useState(false);
   const [note, setNote] = useState(x.note ?? '');
   useEffect(() => { setNote(x.note ?? ''); }, [x.note]);
-  const sorted = useMemo(() => [...sets].sort((a, b) => a.order - b.order), [sets]);
+  const sorted = useMemo(() => [...sets].sort(bySetOrder), [sets]);
+  // left and right rows of one set share a `pair` id and are shown together
+  const groups = useMemo(() => {
+    const out: { key: string; rows: WSet[] }[] = [];
+    for (const s of sorted) {
+      const key = s.pair ?? s.id;
+      const g = out.find((o) => o.key === key);
+      if (g) g.rows.push(s); else out.push({ key, rows: [s] });
+    }
+    return out;
+  }, [sorted]);
   if (!ex) return null;
+  const uni = isUnilateral(ex);
   const prevWorking = prev ? working(prev.sets) : [];
   const prevWarm = prev ? prev.sets.filter((s) => s.kind === 'warmup') : [];
   let wi = 0, wu = 0;
   const rest = x.restSec ?? settings.restSec;
+  /** Same side last time; falls back to rows logged without a side. */
+  const pick = (list: WSet[], idx: number, side: Side | null | undefined) => {
+    if (!side) return list.filter((p) => !p.side || p.side === 'L')[idx];
+    const own = list.filter((p) => p.side === side);
+    return (own.length ? own : list.filter((p) => !p.side))[idx];
+  };
 
   return (
     <div className="ex-card" style={groupPos === 'mid' ? { marginTop: -8, borderTop: '1px dashed var(--hair)', borderTopLeftRadius: 0, borderTopRightRadius: 0 } : undefined}>
       <div className="ex-head">
         <Link to={`/exercise/${ex.id}`} className="name">{ex.name}</Link>
+        {uni && <span className="chip ember" title="Left and right are logged separately">L / R</span>}
         {x.group && <span className="group-tag">Superset</span>}
         {ex.type !== 'hold' && ex.type !== 'cardio' || sets.some((s) => s.weightKg) ? (
           <button className="unit-toggle" onClick={() => patch('sx', x.id, { unit: (x.unit === 'kg' ? 'lb' : 'kg') as Unit })} aria-label={`Switch to ${x.unit === 'kg' ? 'lb' : 'kg'}`}>{x.unit}</button>
@@ -164,12 +185,17 @@ const ExerciseBlock = memo(function ExerciseBlock({ x, sets, startedAt, live, gr
         <button type="button" className="rir-help" onClick={onHelpRir} aria-label="Explain Effort RIR">Effort <span className="rir-dot">?</span></button>
         <div />
       </div>
-      {sorted.map((s) => {
-        let label: string, p: WSet | undefined;
-        if (s.kind === 'warmup') { label = 'W'; p = prevWarm[wu++]; }
-        else if (s.kind === 'drop') { label = 'D'; p = undefined; }
-        else { label = String(++wi); p = prevWorking[wi - 1]; }
-        return <SetRow key={s.id} s={s} ex={ex} unit={x.unit} label={label} prev={p} rest={settings.restOn ? rest : 0} live={live} />;
+      {groups.map((g) => {
+        const first = g.rows[0];
+        let label: string, idx = 0, list: WSet[] = [];
+        if (first.kind === 'warmup') { label = 'W'; idx = wu++; list = prevWarm; }
+        else if (first.kind === 'drop') { label = 'D'; }
+        else { label = String(++wi); idx = wi - 1; list = prevWorking; }
+        const rows = g.rows.map((s) => (
+          <SetRow key={s.id} s={s} ex={ex} unit={x.unit} label={label} side={s.side} mate={g.rows.find((o) => o.id !== s.id)}
+            prev={first.kind === 'drop' ? undefined : pick(list, idx, s.side)} rest={settings.restOn ? rest : 0} live={live} />
+        ));
+        return g.rows.length > 1 || first.side ? <div key={g.key} className="uni-set">{rows}</div> : rows;
       })}
       <div className="row" style={{ marginTop: 6 }}>
         <button className="btn sm ghost" onClick={() => addSet(x)}><Icon name="plus" size={16} /> Set</button>
@@ -179,14 +205,18 @@ const ExerciseBlock = memo(function ExerciseBlock({ x, sets, startedAt, live, gr
       <textarea className="ex-note" placeholder="Note for this exercise" value={note} rows={1}
         onChange={(e) => setNote(e.target.value)} onBlur={() => note !== (x.note ?? '') && patch('sx', x.id, { note })} />
       <Menu open={menu} onClose={() => setMenu(false)} items={[
+        { label: uni ? 'Log as one side (not left/right)' : 'Track left and right separately', onClick: () => setUnilateral(x, !uni) },
         { label: 'Add warm-up set', onClick: () => addSet(x, 'warmup') },
         { label: 'Add drop set', onClick: () => addSet(x, 'drop') },
         ...(!isLast || x.group ? [{ label: x.group ? 'Remove superset' : 'Superset with next exercise', onClick: async () => { if ((await toggleSuperset(x)) === false) toast('Add another exercise below first'); } }] : []),
+        ...(ex.type === 'weight' ? [{ label: 'Plate calculator', onClick: () => setPlates(true) }] : []),
         { label: 'Rest timer for this exercise', hint: `${rest}s`, onClick: () => setRestEdit(true) },
         ...(!isFirst ? [{ label: 'Move up', onClick: () => moveExercise(x, -1) }] : []),
         ...(!isLast ? [{ label: 'Move down', onClick: () => moveExercise(x, 1) }] : []),
         { label: 'Remove exercise', danger: true, onClick: async () => { for (const s of sets) await remove('sets', s.id); await remove('sx', x.id); } },
       ]} />
+      <PlateCalc open={plates} onClose={() => setPlates(false)} unit={x.unit}
+        initial={(() => { const w = sorted.find((r) => r.kind === 'working' && r.weightKg)?.weightKg; return w ? fromKg(w, x.unit) : null; })()} />
       <Sheet open={restEdit} onClose={() => setRestEdit(false)} title={`Rest after ${ex.name}`}>
         <div className="chips">
           {[30, 45, 60, 90, 120, 150, 180, 240, 300].map((sec) => (
@@ -205,7 +235,7 @@ const ExerciseBlock = memo(function ExerciseBlock({ x, sets, startedAt, live, gr
 const EFFORTS: { v: Effort; l: string }[] = [{ v: 2, l: '2' }, { v: 1, l: '1' }, { v: 0, l: '0' }, { v: -1, l: 'F' }];
 const effLabel = (e: Effort) => (e == null ? '' : e < 0 ? 'F' : String(e));
 
-function SetRow({ s, ex, unit, label, prev, rest, live }: { s: WSet; ex: Exercise; unit: Unit; label: string; prev?: WSet; rest: number; live: boolean }) {
+function SetRow({ s, ex, unit, label, prev, rest, live, side, mate }: { s: WSet; ex: Exercise; unit: Unit; label: string; prev?: WSet; rest: number; live: boolean; side?: Side | null; mate?: WSet }) {
   const isCardio = ex.type === 'cardio';
   const distDisp = (km: number | null | undefined) => km == null ? '' : String(Math.round((unit === 'lb' ? km / 1.60934 : km) * 100) / 100);
   const [w, setW] = useState(isCardio ? distDisp(s.distanceKm) : inputVal(s.weightKg, unit));
@@ -239,6 +269,8 @@ function SetRow({ s, ex, unit, label, prev, rest, live }: { s: WSet; ex: Exercis
     const main = ex.type === 'hold' || isCardio ? p.seconds : p.reps;
     if (main == null) { toast(isCardio ? 'Enter minutes first' : ex.type === 'hold' ? 'Enter seconds first' : 'Enter reps first'); return; }
     await patch('sets', s.id, { ...p, unit, done: 1 });
+    // the other side usually uses the same load: fill it in if it is still empty
+    if (mate && !mate.done && mate.weightKg == null && p.weightKg != null) await patch('sets', mate.id, { weightKg: p.weightKg, unit });
     navigator.vibrate?.(15);
     if (live && rest > 0) startRest(rest);
     if (s.kind === 'working') {
@@ -247,6 +279,7 @@ function SetRow({ s, ex, unit, label, prev, rest, live }: { s: WSet; ex: Exercis
       if (prs.length) toast(`New PR · ${prs.join(', ')}`);
     }
   };
+  const setKind = async (kind: WSet['kind']) => { await patch('sets', s.id, { kind }); if (mate) await patch('sets', mate.id, { kind }); };
   const mark = s.done && s.kind === 'working' && prev ? compareSet(s, prev, ex.type) : null;
   const pv = prev
     ? isCardio
@@ -257,7 +290,9 @@ function SetRow({ s, ex, unit, label, prev, rest, live }: { s: WSet; ex: Exercis
   return (
     <div className={'set-row' + (s.done ? ' done' : '')}>
       <div className="set-grid">
-        <button className={'set-no ' + s.kind} onClick={() => setMenu(true)} aria-label="Set options">{label}</button>
+        <button className={'set-no ' + s.kind} onClick={() => setMenu(true)} aria-label={side ? `Set ${label}, ${SIDE_LABEL[side]}` : 'Set options'}>
+          <span>{label}</span>{side && <i className={'side side-' + side}>{side}</i>}
+        </button>
         <input className="set-in" inputMode="decimal" value={w} placeholder={ex.type === 'weight' ? '0' : '–'} onChange={(e) => setW(e.target.value)} onBlur={commit} onFocus={(e) => e.target.select()} />
         <input className="set-in" inputMode="decimal" value={r} placeholder="0" onChange={(e) => setR(e.target.value)} onBlur={commit} onFocus={(e) => e.target.select()} />
         <div className="effort">
@@ -266,17 +301,20 @@ function SetRow({ s, ex, unit, label, prev, rest, live }: { s: WSet; ex: Exercis
           ))}
         </div>
         <button className={'tick' + (s.done ? ' on' : '')} onClick={tick} aria-label="Log set"><Icon name="check" /></button>
-        <div />
-        <div className="prev">
-          {pv ? <span>Last {pv}</span> : <span>&nbsp;</span>}
-          {mark != null && <span className={'mark ' + (mark > 0 ? 'up' : mark < 0 ? 'down' : 'faint')}>{mark > 0 ? '▲' : mark < 0 ? '▼' : '='}</span>}
-        </div>
+        {(pv || !side) && <div />}
+        {(pv || !side) && (
+          <div className="prev">
+            {pv ? <span>Last {pv}</span> : <span>&nbsp;</span>}
+            {mark != null && <span className={'mark ' + (mark > 0 ? 'up' : mark < 0 ? 'down' : 'faint')}>{mark > 0 ? '▲' : mark < 0 ? '▼' : '='}</span>}
+          </div>
+        )}
       </div>
       <Menu open={menu} onClose={() => setMenu(false)} items={[
-        { label: 'Working set', hint: s.kind === 'working' ? '✓' : '', onClick: () => patch('sets', s.id, { kind: 'working' }) },
-        { label: 'Warm-up set', hint: s.kind === 'warmup' ? '✓' : '', onClick: () => patch('sets', s.id, { kind: 'warmup' }) },
-        { label: 'Drop set', hint: s.kind === 'drop' ? '✓' : '', onClick: () => patch('sets', s.id, { kind: 'drop' }) },
-        { label: 'Delete set', danger: true, onClick: () => remove('sets', s.id) },
+        { label: 'Working set', hint: s.kind === 'working' ? '✓' : '', onClick: () => setKind('working') },
+        { label: 'Warm-up set', hint: s.kind === 'warmup' ? '✓' : '', onClick: () => setKind('warmup') },
+        { label: 'Drop set', hint: s.kind === 'drop' ? '✓' : '', onClick: () => setKind('drop') },
+        { label: mate ? `Delete ${side === 'R' ? 'right' : 'left'} side only` : 'Delete set', danger: true, onClick: () => remove('sets', s.id) },
+        ...(mate ? [{ label: 'Delete both sides', danger: true, onClick: async () => { await remove('sets', s.id); await remove('sets', mate.id); } }] : []),
       ]} />
     </div>
   );

@@ -1,4 +1,5 @@
-import { db, patch, remove, save, uid, type Session, type SessionExercise, type SetKind, type Template, type Unit, type WSet } from './db';
+import { db, patch, remove, save, uid, type Session, type SessionExercise, type SetKind, type Side, type Template, type Unit, type WSet } from './db';
+import { bySetOrder, isUnilateral } from './unilateral';
 import { DEFAULTS, type Settings } from './settings';
 
 async function settings(): Promise<Settings> {
@@ -54,36 +55,77 @@ export async function lastSets(exerciseId: string, before: number): Promise<{ se
 export async function addExercise(sessionId: string, exerciseId: string, nSets?: number, restSec?: number) {
   const session = (await db.sessions.get(sessionId))!;
   const st = await settings();
+  const ex = await db.exercises.get(exerciseId);
+  const uni = isUnilateral(ex);
   const existing = (await db.sx.where('sessionId').equals(sessionId).toArray()).filter((x) => !x.deleted);
   const prev = await lastSets(exerciseId, session.startedAt);
   const unit: Unit = prev.sx?.unit ?? st.unit;
   const x = await save<Partial<SessionExercise>>('sx', {
     sessionId, exerciseId, order: existing.length, unit, note: '', group: null, restSec: restSec ?? prev.sx?.restSec,
   });
-  const template = prev.sets.length ? prev.sets : [];
-  const count = Math.max(nSets ?? 0, template.filter((s) => s.kind !== 'drop').length) || 3;
-  const base = template.filter((s) => s.kind !== 'drop');
+  const rows = prev.sets.filter((s) => s.kind !== 'drop').sort(bySetOrder);
+  // one entry per logical set: both sides of a unilateral set collapse into one position
+  const positions: { L?: WSet; R?: WSet; any: WSet }[] = [];
+  for (const r of rows) {
+    let pos = positions.find((p) => (r.pair && p.any.pair === r.pair) || (!r.pair && p.any.id === r.id));
+    if (!pos) positions.push((pos = { any: r }));
+    if (r.side === 'L' || r.side === 'R') pos[r.side] = r;
+  }
+  const count = Math.max(nSets ?? 0, positions.length) || 3;
   for (let i = 0; i < count; i++) {
-    const p = base[i] ?? base[base.length - 1];
-    await save<Partial<WSet>>('sets', {
-      sxId: x.id, sessionId, exerciseId, date: session.startedAt, order: i + 1, kind: p?.kind ?? 'working',
-      weightKg: p?.weightKg ?? null, reps: p?.reps ?? null, seconds: p?.seconds ?? null, effort: null, unit, done: 0,
+    const p = positions[i] ?? positions[positions.length - 1];
+    const mk = (src: WSet | undefined, side: Side | null, pair: string | null) => save<Partial<WSet>>('sets', {
+      sxId: x.id, sessionId, exerciseId, date: session.startedAt, order: i + 1, kind: src?.kind ?? 'working',
+      weightKg: src?.weightKg ?? null, reps: src?.reps ?? null, seconds: src?.seconds ?? null, effort: null, unit, done: 0, side, pair,
     });
+    if (uni) {
+      const pair = uid().slice(0, 8);
+      await mk(p?.L ?? p?.any, 'L', pair);
+      await mk(p?.R ?? p?.any, 'R', pair);
+    } else await mk(p?.L ?? p?.any, null, null);
   }
   return x.id;
 }
 
 export async function addSet(x: SessionExercise, kind: SetKind = 'working') {
-  const sets = (await db.sets.where('sxId').equals(x.id).toArray()).filter((s) => !s.deleted).sort((a, b) => a.order - b.order);
-  const last = [...sets].reverse().find((s) => s.kind !== 'warmup') ?? sets[sets.length - 1];
+  const ex = await db.exercises.get(x.exerciseId);
+  const uni = isUnilateral(ex);
+  const sets = (await db.sets.where('sxId').equals(x.id).toArray()).filter((s) => !s.deleted).sort(bySetOrder);
+  const lastOf = (side: Side | null) => {
+    const own = side ? sets.filter((s) => s.side === side) : sets;
+    return [...own].reverse().find((s) => s.kind !== 'warmup') ?? own[own.length - 1] ?? sets[sets.length - 1];
+  };
   const session = (await db.sessions.get(x.sessionId))!;
-  const order = kind === 'warmup' ? 0 : (sets[sets.length - 1]?.order ?? 0) + 1;
+  const order = kind === 'warmup' ? 1 : (sets[sets.length - 1]?.order ?? 0) + 1;
   if (kind === 'warmup') for (const s of sets) await patch('sets', s.id, { order: s.order + 1 });
-  await save<Partial<WSet>>('sets', {
-    sxId: x.id, sessionId: x.sessionId, exerciseId: x.exerciseId, date: session.startedAt, order: kind === 'warmup' ? 1 : order, kind,
+  const mk = (last: WSet | undefined, side: Side | null, pair: string | null) => save<Partial<WSet>>('sets', {
+    sxId: x.id, sessionId: x.sessionId, exerciseId: x.exerciseId, date: session.startedAt, order, kind,
     weightKg: kind === 'drop' && last?.weightKg ? Math.round(last.weightKg * 0.8 * 2) / 2 : last?.weightKg ?? null,
-    reps: last?.reps ?? null, seconds: last?.seconds ?? null, effort: null, unit: x.unit, done: 0,
+    reps: last?.reps ?? null, seconds: last?.seconds ?? null, effort: null, unit: x.unit, done: 0, side, pair,
   });
+  if (uni) {
+    const pair = uid().slice(0, 8);
+    await mk(lastOf('L'), 'L', pair);
+    await mk(lastOf('R') ?? lastOf('L'), 'R', pair);
+  } else await mk(lastOf(null), null, null);
+}
+
+/** Switch an exercise between ordinary and left/right logging. Sets already ticked off are left alone;
+ * unticked ones in this workout are converted so the change shows up straight away. */
+export async function setUnilateral(x: SessionExercise, on: boolean) {
+  await patch('exercises', x.exerciseId, { unilateral: on ? 1 : 0 });
+  const sets = (await db.sets.where('sxId').equals(x.id).toArray()).filter((s) => !s.deleted);
+  for (const s of sets) {
+    if (s.done) continue;
+    if (on && !s.side) {
+      const pair = uid().slice(0, 8);
+      await patch('sets', s.id, { side: 'L', pair });
+      await save<Partial<WSet>>('sets', { ...s, id: undefined, side: 'R', pair, done: 0, effort: null });
+    } else if (!on) {
+      if (s.side === 'R') await remove('sets', s.id);
+      else if (s.side === 'L') await patch('sets', s.id, { side: null, pair: null });
+    }
+  }
 }
 
 /** Finish: drop unlogged sets, stamp end time. */
@@ -115,7 +157,7 @@ export async function sessionToTemplate(sessionId: string, existing?: Template) 
   const sxs = (await db.sx.where('sessionId').equals(sessionId).toArray()).filter((x) => !x.deleted).sort((a, b) => a.order - b.order);
   const items = [];
   for (const x of sxs) {
-    const n = (await db.sets.where('sxId').equals(x.id).toArray()).filter((w) => !w.deleted && w.kind === 'working').length;
+    const n = new Set((await db.sets.where('sxId').equals(x.id).toArray()).filter((w) => !w.deleted && w.kind === 'working').map((w) => w.pair ?? w.id)).size;
     items.push({ exerciseId: x.exerciseId, sets: n || 3, restSec: x.restSec });
   }
   const count = await db.templates.count();
@@ -153,7 +195,7 @@ export async function repeatSession(sessionId: string): Promise<string> {
   const sxs = (await db.sx.where('sessionId').equals(sessionId).toArray()).filter((x) => !x.deleted).sort((a, b) => a.order - b.order);
   const items = [];
   for (const x of sxs) {
-    const n = (await db.sets.where('sxId').equals(x.id).toArray()).filter((w) => !w.deleted && w.kind === 'working').length;
+    const n = new Set((await db.sets.where('sxId').equals(x.id).toArray()).filter((w) => !w.deleted && w.kind === 'working').map((w) => w.pair ?? w.id)).size;
     items.push({ exerciseId: x.exerciseId, sets: n || 3, restSec: x.restSec });
   }
   return startSession({ id: src.templateId ?? undefined, name: src.name, items } as Template);

@@ -161,3 +161,19 @@ export function startSyncLoop() {
 export async function accessToken(): Promise<string | null> {
   return (await getAuth())?.access_token ?? null;
 }
+
+/** Delete the signed-in account and its cloud data, then wipe this device. Throws with a readable message. */
+export async function deleteAccount(): Promise<void> {
+  const token = await accessToken();
+  if (!token) throw new Error('Sign in first.');
+  const r = await fetch('/api/delete-account', { method: 'POST', headers: { authorization: `Bearer ${token}` } });
+  const out = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(out?.error ?? `Could not delete the account (${r.status}).`);
+  for (const name of SYNCED_TABLES) await (db as any)[name].clear();
+  await db.kv.delete('ownerId');
+  await db.kv.delete('libVersion');
+  await setKV('pullCursor', '1970-01-01T00:00:00Z');
+  await ensureLibrary();
+  await supabase?.auth.signOut();
+  set('signed-out');
+}
