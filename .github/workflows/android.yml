@@ -25,14 +25,15 @@ jobs:
         with: { node-version: 20 }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
-      - uses: android-actions/setup-android@v3
+      - name: Accept Android SDK licenses (SDK is preinstalled on the runner)
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
       - name: Install Bubblewrap
         run: npm install -g @bubblewrap/cli
       - name: Point Bubblewrap at the JDK and Android SDK
         run: |
           mkdir -p ~/.bubblewrap
           cat > ~/.bubblewrap/config.json <<JSON
-          {"jdkPath": "$JAVA_HOME", "androidSdkPath": "$ANDROID_SDK_ROOT"}
+          {"jdkPath": "$JAVA_HOME", "androidSdkPath": "$ANDROID_HOME"}
           JSON
       - name: Signing key
         working-directory: android
