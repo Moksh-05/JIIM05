@@ -73,10 +73,8 @@ jobs:
           "$SM" --install "platform-tools" "platforms;android-36" "platforms;android-35" "build-tools;36.0.0" "build-tools;35.0.0" "build-tools;34.0.0" >/dev/null || true
           ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
           bubblewrap doctor || true
-          B="$(npm root -g)/@bubblewrap"
-          F=$(grep -rl "isn't correct" "$B" --include=*.js | head -3); echo "$F"
-          for f in $F; do grep -n -B8 -A3 "isn't correct" "$f" | head -50; done
-          grep -rn "validateAndroidSdk\|validatePath\|isValidSdk\|checkBuildTools" "$B" --include=*.js | head -10
+          sed -n 95,125p "$(npm root -g)/@bubblewrap/cli/node_modules/@bubblewrap/core/dist/lib/androidSdk/AndroidSdkTools.js"
+          sed -n 212,240p "$(npm root -g)/@bubblewrap/cli/node_modules/@bubblewrap/core/dist/lib/androidSdk/AndroidSdkTools.js"
       - name: Build
         working-directory: android
         env:
