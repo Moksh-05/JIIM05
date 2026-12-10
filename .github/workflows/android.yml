@@ -65,16 +65,19 @@ jobs:
       - name: Generate the Android project
         working-directory: android
         run: bubblewrap update --skipVersionUpgrade --manifest=./twa-manifest.json
-      - name: Install the SDK parts Bubblewrap expects
+      - name: Prepare an SDK folder in the layout Bubblewrap checks for
         run: |
-          SM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          ls "$ANDROID_HOME" "$ANDROID_HOME/cmdline-tools" || true
-          grep -rhE "compileSdk|targetSdk|buildToolsVersion" android/app/build.gradle android/build.gradle || true
-          "$SM" --install "platform-tools" "platforms;android-36" "platforms;android-35" "build-tools;36.0.0" "build-tools;35.0.0" "build-tools;34.0.0" >/dev/null || true
-          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
-          bubblewrap doctor || true
-          sed -n 95,125p "$(npm root -g)/@bubblewrap/cli/node_modules/@bubblewrap/core/dist/lib/androidSdk/AndroidSdkTools.js"
-          sed -n 212,240p "$(npm root -g)/@bubblewrap/cli/node_modules/@bubblewrap/core/dist/lib/androidSdk/AndroidSdkTools.js"
+          # Bubblewrap only accepts an SDK folder that contains `tools` or `bin`, which the
+          # current Android SDK no longer has. Link the runner's SDK into a folder that does.
+          SDK="$HOME/android-sdk"
+          mkdir -p "$SDK/tools"
+          for d in build-tools platforms platform-tools cmdline-tools licenses; do ln -sfn "$ANDROID_HOME/$d" "$SDK/$d"; done
+          CORE="$(npm root -g)/@bubblewrap/cli/node_modules/@bubblewrap/core/dist/lib/androidSdk/AndroidSdkTools.js"
+          BT=$(grep -oE "BUILD_TOOLS_VERSION = '[^']+'" "$CORE" | grep -oE "[0-9.]+")
+          echo "Bubblewrap wants build-tools $BT"
+          [ -d "$ANDROID_HOME/build-tools/$BT" ] || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;$BT"
+          echo "{\"jdkPath\": \"$JAVA_HOME\", \"androidSdkPath\": \"$SDK\"}" > ~/.bubblewrap/config.json
+          bubblewrap doctor
       - name: Build
         working-directory: android
         env:
