@@ -77,6 +77,9 @@ jobs:
           echo "Bubblewrap wants build-tools $BT"
           [ -d "$ANDROID_HOME/build-tools/$BT" ] || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;$BT"
           echo "{\"jdkPath\": \"$JAVA_HOME\", \"androidSdkPath\": \"$SDK\"}" > ~/.bubblewrap/config.json
+          # Gradle refuses to build if ANDROID_HOME and ANDROID_SDK_ROOT disagree
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
           bubblewrap doctor
       - name: Build
         working-directory: android
