@@ -3,12 +3,13 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Logo } from '../components/Brand';
 import { Calendar } from '../components/Calendar';
-import { PercentArea } from '../components/charts';
+import { PercentArea, WeekBars } from '../components/charts';
 import { Icon, Seg, Sheet } from '../components/ui';
 import { db } from '../lib/db';
 import { monthConsistency, overload, RANGES, setScoreBodyKg, strengthTrend, VERDICT_LABEL, type Range } from '../lib/periods';
 import { updateSettings, useSettings } from '../lib/settings';
-import { computePRs, fmtDate, latestBodyKg, liveSessions } from '../lib/stats';
+import { computePRs, fmtDate, latestBodyKg, liveSessions, liveSets, startOfWeek, DAY } from '../lib/stats';
+import { fromKg } from '../lib/units';
 import { activeSession } from '../lib/workout';
 import { caliData } from './CaliScreen';
 
@@ -35,6 +36,16 @@ export default function Dashboard() {
   const cali = useLiveQuery(async () => (await caliData()).filter((c) => c.sets.length).slice(0, 4), []);
   const recent = useLiveQuery(async () => (await liveSessions()).filter((s) => s.endedAt).slice(-4).reverse(), []);
   const active = useLiveQuery(() => activeSession(), []);
+  const vol = useLiveQuery(async () => {
+    const from = startOfWeek(Date.now()) - 11 * 7 * DAY;
+    const m = new Map<number, number>();
+    for (const x of await liveSets()) {
+      if (x.kind === 'warmup' || x.date < from) continue;
+      const w = startOfWeek(x.date);
+      m.set(w, (m.get(w) ?? 0) + (x.weightKg ?? 0) * (x.reps ?? 0));
+    }
+    return Array.from({ length: 12 }, (_, i) => { const t = from + i * 7 * DAY; return { t, kg: m.get(t) ?? 0 }; });
+  }, []);
   if (!cons || !ov || !cali || !recent || !tr) return null;
   const empty = recent.length === 0 && !active;
   const groups = ov.groups.filter((g) => g.exercises.length > 0);
@@ -93,6 +104,15 @@ export default function Dashboard() {
           <PercentArea data={tr.points} height={200} />
           <div className="row"><Seg value={range} onChange={setRange} options={RANGES} /></div>
         </section>
+
+        {vol && vol.some((v) => v.kg > 0) && (
+          <section className="full">
+            <div className="section-title"><span>Weekly volume</span><span className="note">{st.unit} lifted, last 12 weeks</span></div>
+            <div className="card" style={{ padding: '14px 10px 8px' }}>
+              <WeekBars data={vol.map((v) => ({ t: v.t, v: Math.round(fromKg(v.kg, st.unit)) }))} height={150} fmt={(n) => (n >= 1000 ? Math.round(n / 100) / 10 + 'k' : String(n))} />
+            </div>
+          </section>
+        )}
 
         <div className="full dash-lists">
           <section>

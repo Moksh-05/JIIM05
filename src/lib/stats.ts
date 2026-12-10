@@ -1,4 +1,5 @@
 import { db, type Exercise, type Metric, type Session, type WSet } from './db';
+import { bySetOrder } from './unilateral';
 import { compareSessions, e1rm, exerciseHistory, isStalled, working, type Status } from './progression';
 import { MUSCLE_GROUP } from './library';
 
@@ -47,8 +48,10 @@ export function computePRs(sets: WSet[], ex: Exercise): PRs {
 
 /** Which PR types a set newly sets, compared with all earlier sets of the exercise. */
 export function prsHitBy(set: WSet, earlier: WSet[], ex: Exercise): string[] {
-  const before = computePRs(earlier, ex);
-  const after = computePRs([...earlier, set], ex);
+  // a left-side set is only measured against earlier left-side sets, and likewise for the right
+  const same = set.side ? earlier.filter((o) => !o.side || o.side === set.side) : earlier;
+  const before = computePRs(same, ex);
+  const after = computePRs([...same, set], ex);
   const out: string[] = [];
   if (after.heaviest && after.heaviest.id === set.id && before.heaviest) out.push(ex.type === 'weight' ? 'Heaviest' : 'Heaviest added');
   if (after.bestE1rm && after.bestE1rm.set.id === set.id && before.bestE1rm) out.push('Est. 1RM');
@@ -121,13 +124,17 @@ export async function weeklyStats(fromTs: number) {
         if (h.status === 'progressed') w.progressed++;
       }
     }
-    const sorted = [...exSets].sort((a, b) => a.date - b.date || a.order - b.order);
+    const sorted = [...exSets].sort((a, b) => a.date - b.date || bySetOrder(a, b));
     const run: WSet[] = [];
+    const counted = new Set<string>();
     for (const s of sorted) {
       if (s.kind !== 'working') { continue; }
       if (s.date >= fromTs && run.length && prsHitBy(s, run, ex).length) wk(s.date).prs++;
       run.push(s);
-      if (s.date >= fromTs) {
+      // left and right rows of one set count as a single set
+      const key = s.sessionId + ':' + (s.pair ?? s.id);
+      if (s.date >= fromTs && !counted.has(key)) {
+        counted.add(key);
         const g = MUSCLE_GROUP[ex.primary[0]] ?? 'Other';
         const w = wk(s.date);
         w.muscle[g] = (w.muscle[g] ?? 0) + 1;
@@ -153,3 +160,28 @@ export async function latestBodyKg(): Promise<number | null> {
 
 export const fmtDate = (t: number, opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }) =>
   new Date(t).toLocaleDateString(undefined, opts);
+
+export interface SideStats { best: number; lastReps: number; lastSets: number }
+export interface SideBalance { L: SideStats; R: SideStats; /** % the weaker side is behind, by last session's best; 0 when level */ gapPct: number; weaker: 'L' | 'R' | null; lastDate: number }
+
+/** Left versus right for a unilateral exercise, from the most recent session where both sides were logged. */
+export function sideBalance(sets: WSet[], ex: Exercise): SideBalance | null {
+  const val = (s: WSet) => (ex.type === 'weight' ? e1rm(s.weightKg, s.reps, s.effort) ?? 0 : ex.type === 'hold' ? s.seconds ?? 0 : s.reps ?? 0);
+  const w = sets.filter((s) => s.kind === 'working' && s.done && !s.deleted && s.side);
+  const sessions = new Map<string, WSet[]>();
+  for (const s of w) { if (!sessions.has(s.sessionId)) sessions.set(s.sessionId, []); sessions.get(s.sessionId)!.push(s); }
+  const both = [...sessions.values()].filter((g) => g.some((s) => s.side === 'L') && g.some((s) => s.side === 'R')).sort((a, b) => b[0].date - a[0].date)[0];
+  if (!both) return null;
+  const stat = (side: 'L' | 'R'): SideStats => {
+    const mine = both.filter((s) => s.side === side);
+    return {
+      best: Math.max(0, ...w.filter((s) => s.side === side).map(val)),
+      lastReps: mine.reduce((a, s) => a + (ex.type === 'hold' ? s.seconds ?? 0 : s.reps ?? 0), 0),
+      lastSets: mine.length,
+    };
+  }, L = stat('L'), R = stat('R');
+  const lastBest = (side: 'L' | 'R') => Math.max(0, ...both.filter((s) => s.side === side).map(val));
+  const a = lastBest('L'), b = lastBest('R'), hi = Math.max(a, b);
+  const gapPct = hi > 0 ? Math.round((Math.abs(a - b) / hi) * 100) : 0;
+  return { L, R, gapPct, weaker: gapPct === 0 ? null : a < b ? 'L' : 'R', lastDate: both[0].date };
+}

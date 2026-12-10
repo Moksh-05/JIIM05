@@ -8,7 +8,7 @@ import { db, patch, remove, save, type Exercise, type Goal } from '../lib/db';
 import { GROUPS, IMG_BASE, MUSCLE_GROUP } from '../lib/library';
 import { exerciseHistory, isStalled, STATUS_LABEL, working } from '../lib/progression';
 import { useSettings } from '../lib/settings';
-import { computePRs, fmtDate } from '../lib/stats';
+import { computePRs, fmtDate, sideBalance } from '../lib/stats';
 import { fmtW } from '../lib/units';
 import { statusChip } from './SummaryScreen';
 
@@ -106,6 +106,7 @@ export function ExerciseDetail() {
   const hist = exerciseHistory(sets, ex);
   const pr = computePRs(sets, ex);
   const stalled = isStalled(hist);
+  const bal = sideBalance(sets, ex);
   const u = st.unit;
   const series = hist.map((h) => {
     const w = working(sets.filter((s) => s.sessionId === h.sessionId));
@@ -136,6 +137,24 @@ export function ExerciseDetail() {
           </div>
         </div>
       ) : <Empty title="Not logged yet">PRs and charts appear after your first session.</Empty>}
+      {bal && (
+        <div className="card">
+          <h3>Left vs right</h3>
+          <div className="lr-grid">
+            {(['L', 'R'] as const).map((sd) => (
+              <div key={sd} className={'lr-col' + (bal.weaker === sd ? ' weak' : '')}>
+                <div className="l">{sd === 'L' ? 'Left' : 'Right'}</div>
+                <div className="v">{ex.type === 'weight' ? fmtW(bal[sd].best, u) : bal[sd].best}{ex.type === 'hold' ? ' s' : ''}</div>
+                <div className="xs muted">{ex.type === 'weight' ? 'best est. 1RM' : ex.type === 'hold' ? 'longest hold' : 'most reps'}</div>
+                <div className="xs muted" style={{ marginTop: 6 }}>Last: {bal[sd].lastSets} {bal[sd].lastSets === 1 ? 'set' : 'sets'}, {bal[sd].lastReps} {ex.type === 'hold' ? 's' : 'reps'}</div>
+              </div>
+            ))}
+          </div>
+          <div className="small muted" style={{ marginTop: 12 }}>
+            {bal.weaker ? <>Your {bal.weaker === 'L' ? 'left' : 'right'} side is {bal.gapPct}% behind in the last session ({fmtDate(bal.lastDate)}). {bal.gapPct >= 10 ? 'Start with the weaker side and match its reps on the stronger one.' : 'That is a small gap.'}</> : 'Both sides matched in the last session.'}
+          </div>
+        </div>
+      )}
       {series.length > 1 && (
         <div className="card">
           <h3>{ex.type === 'weight' ? `Estimated 1-rep max (${u})` : ex.type === 'bodyweight' ? 'Best set (reps)' : 'Longest hold (s)'}</h3>
@@ -152,7 +171,7 @@ export function ExerciseDetail() {
                 <Link key={h.sessionId} to={`/session/${h.sessionId}/summary`} className="item">
                   <div className="grow">
                     <div className="small">{fmtDate(h.date, { day: 'numeric', month: 'short', year: 'numeric' })}</div>
-                    <div className="xs muted num">{w.map((s) => `${ex.type === 'weight' ? fmtW(s.weightKg, u, false) + '×' : s.weightKg ? '+' + fmtW(s.weightKg, u, false) + '×' : ''}${ex.type === 'hold' ? s.seconds + 's' : s.reps}${s.effort == null ? '' : s.effort < 0 ? 'F' : ''}`).join('  ')}</div>
+                    <div className="xs muted num">{w.map((s) => `${s.side ? s.side + ' ' : ''}${ex.type === 'weight' ? fmtW(s.weightKg, u, false) + '×' : s.weightKg ? '+' + fmtW(s.weightKg, u, false) + '×' : ''}${ex.type === 'hold' ? s.seconds + 's' : s.reps}${s.effort == null ? '' : s.effort < 0 ? 'F' : ''}`).join('  ')}</div>
                   </div>
                   <span className={'chip ' + statusChip(h.status)}>{STATUS_LABEL[h.status]}</span>
                 </Link>

@@ -408,7 +408,7 @@ export async function exportCSV(): Promise<Blob> {
     .sort((a, b) => a.date - b.date || (X.get(a.sxId)?.order ?? 0) - (X.get(b.sxId)?.order ?? 0) || a.order - b.order)
     .map((s) => ({
       Date: new Date(s.date).toISOString().slice(0, 10), Workout: S.get(s.sessionId)?.name ?? '', Exercise: E.get(s.exerciseId)?.name ?? '',
-      Set: s.order, Kind: s.kind, 'Weight (kg)': s.weightKg == null ? '' : Math.round(s.weightKg * 100) / 100,
+      Set: s.order, Side: s.side === 'L' ? 'Left' : s.side === 'R' ? 'Right' : '', Kind: s.kind, 'Weight (kg)': s.weightKg == null ? '' : Math.round(s.weightKg * 100) / 100,
       'Weight (lb)': s.weightKg == null ? '' : Math.round((s.weightKg / 0.45359237) * 10) / 10, Reps: s.reps ?? '', Seconds: s.seconds ?? '',
       Effort: eff(s.effort), 'Exercise note': X.get(s.sxId)?.note ?? '',
     }));

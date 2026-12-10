@@ -5,6 +5,7 @@ export type SetKind = 'warmup' | 'working' | 'drop';
 /** Effort: reps that could still have been done. -1 = Failure. null = not recorded. */
 export type Effort = 2 | 1 | 0 | -1 | null;
 export type Unit = 'kg' | 'lb';
+export type Side = 'L' | 'R';
 
 interface Synced {
   id: string;
@@ -22,6 +23,8 @@ export interface Exercise extends Synced {
   source: 'library' | 'custom';
   calisthenics: 0 | 1;
   archived: 0 | 1;
+  /** Log left and right separately. Undefined = decided by the exercise name (see lib/unilateral.ts). */
+  unilateral?: 0 | 1;
   img?: string[];
   how?: string[];
   importBatch?: string;
@@ -74,6 +77,10 @@ export interface WSet extends Synced {
   effort: Effort;
   unit: Unit;
   done: 0 | 1;
+  /** Unilateral exercises: which side this row is. Null/undefined for ordinary sets. */
+  side?: Side | null;
+  /** Shared by the left and right rows of one set. */
+  pair?: string | null;
   importBatch?: string;
 }
 

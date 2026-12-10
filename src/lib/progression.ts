@@ -1,4 +1,5 @@
 import type { Effort, Exercise, ExType, WSet } from './db';
+import { bySetOrder } from './unilateral';
 
 /** Reps left in reserve as a number (Failure and 0 both = 0; unknown = 0). */
 const rir = (e: Effort) => (e == null || e < 0 ? 0 : e);
@@ -43,7 +44,7 @@ export function compareSet(cur: WSet, prev: WSet | undefined, type: ExType): -1 
 export type Status = 'progressed' | 'mixed' | 'held' | 'dropped' | 'first';
 
 export const working = (sets: WSet[]) =>
-  sets.filter((s) => s.kind === 'working' && s.done && !s.deleted).sort((a, b) => a.order - b.order);
+  sets.filter((s) => s.kind === 'working' && s.done && !s.deleted).sort(bySetOrder);
 
 export interface ExerciseResult {
   status: Status;
@@ -54,8 +55,15 @@ export function compareSessions(cur: WSet[], prev: WSet[] | null, type: ExType):
   const c = working(cur);
   if (!prev || working(prev).length === 0) return { status: 'first', marks: c.map(() => 0) };
   const p = working(prev);
-  const marks = c.map((s, i) => compareSet(s, p[i], type));
-  const missing = Math.max(0, p.length - c.length); // fewer sets than last time
+  // Left and right are compared with their own side last time (rows without a side compare with each other).
+  const marks: (-1 | 0 | 1)[] = new Array(c.length).fill(0);
+  let missing = 0;
+  for (const side of ['L', 'R', '']) {
+    const idx = c.map((s, i) => [s, i] as const).filter(([s]) => (s.side ?? '') === side);
+    const ps = p.filter((s) => (s.side ?? '') === side);
+    idx.forEach(([s, i], k) => { marks[i] = compareSet(s, ps[k], type); });
+    missing += Math.max(0, ps.length - idx.length);
+  }
   const up = marks.some((m) => m > 0);
   const down = marks.some((m) => m < 0) || missing > 0;
   const status: Status = up && !down ? 'progressed' : up && down ? 'mixed' : down ? 'dropped' : 'held';

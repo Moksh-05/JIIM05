@@ -11,7 +11,7 @@ import { fromKg } from '../lib/units';
 
 export const statusChip = (s: Status) => (s === 'progressed' ? 'up' : s === 'dropped' ? 'down' : s === 'mixed' ? 'warn' : '');
 const eff = (e: Effort) => (e == null ? null : e < 0 ? 'F' : e);
-const setTxt = (s: WSet) => ({ kg: s.weightKg == null ? null : Math.round(s.weightKg * 10) / 10, reps: s.reps, sec: s.seconds, effort: eff(s.effort), kind: s.kind });
+const setTxt = (s: WSet) => ({ kg: s.weightKg == null ? null : Math.round(s.weightKg * 10) / 10, reps: s.reps, sec: s.seconds, effort: eff(s.effort), kind: s.kind, side: s.side === 'L' ? 'left' : s.side === 'R' ? 'right' : undefined });
 
 /** Data sent to the AI: this session, the last 4 sessions per exercise, and the rule-based results. */
 export async function aiSessionData(sessionId: string) {
