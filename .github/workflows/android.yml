@@ -65,6 +65,14 @@ jobs:
       - name: Generate the Android project
         working-directory: android
         run: bubblewrap update --skipVersionUpgrade --manifest=./twa-manifest.json
+      - name: Install the SDK parts Bubblewrap expects
+        run: |
+          SM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          ls "$ANDROID_HOME" "$ANDROID_HOME/cmdline-tools" || true
+          grep -rhE "compileSdk|targetSdk|buildToolsVersion" android/app/build.gradle android/build.gradle || true
+          "$SM" --install "platform-tools" "platforms;android-36" "platforms;android-35" "build-tools;36.0.0" "build-tools;35.0.0" "build-tools;34.0.0" >/dev/null || true
+          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
+          bubblewrap doctor || true
       - name: Build
         working-directory: android
         env:
