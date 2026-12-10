@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSettings } from '../lib/settings';
 
 let endAt = 0;
 let total = 0;
@@ -14,8 +15,36 @@ const adjust = (d: number) => { endAt += d * 1000; total = Math.max(total + d, 1
 export const stopRest = () => { endAt = 0; emit(); };
 const stop = stopRest;
 
+let audio: AudioContext | null = null;
+/** Short double beep. The AudioContext is created on the first tap (startRest), as browsers require. */
+function beep() {
+  try {
+    if (!audio) return;
+    for (const at of [0, 0.22]) {
+      const o = audio.createOscillator();
+      const g = audio.createGain();
+      o.frequency.value = 880;
+      g.gain.setValueAtTime(0.0001, audio.currentTime + at);
+      g.gain.exponentialRampToValueAtTime(0.25, audio.currentTime + at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + at + 0.16);
+      o.connect(g).connect(audio.destination);
+      o.start(audio.currentTime + at);
+      o.stop(audio.currentTime + at + 0.18);
+    }
+  } catch { /* no audio: vibration still fires */ }
+}
+/** Call from a tap so the beep is allowed to play later. */
+export function primeAudio() {
+  try {
+    const AC = window.AudioContext ?? (window as any).webkitAudioContext;
+    if (!audio && AC) audio = new AC();
+    if (audio?.state === 'suspended') void audio.resume();
+  } catch { /* ignore */ }
+}
+
 export function RestTimer() {
   const [, force] = useState(0);
+  const { restSound } = useSettings();
   useEffect(() => {
     const f = () => force((x) => x + 1);
     subs.add(f);
@@ -23,11 +52,12 @@ export function RestTimer() {
       if (endAt && Date.now() >= endAt) {
         endAt = 0;
         navigator.vibrate?.([250, 120, 250]);
+        if (restSound) beep();
       }
       f();
     }, 500);
     return () => { subs.delete(f); clearInterval(t); };
-  }, []);
+  }, [restSound]);
   if (!endAt) return null;
   const left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
   const m = Math.floor(left / 60);

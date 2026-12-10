@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Logo } from '../components/Brand';
 import { Calendar } from '../components/Calendar';
 import { PercentArea, WeekBars } from '../components/charts';
@@ -8,7 +8,8 @@ import { Icon, Seg, Sheet } from '../components/ui';
 import { db } from '../lib/db';
 import { monthConsistency, overload, RANGES, setScoreBodyKg, strengthTrend, VERDICT_LABEL, type Range } from '../lib/periods';
 import { updateSettings, useSettings } from '../lib/settings';
-import { computePRs, fmtDate, latestBodyKg, liveSessions, liveSets, startOfWeek, DAY } from '../lib/stats';
+import { computePRs, fmtDate, latestBodyKg, liveSessions, liveSets, muscleSets, startOfWeek, DAY } from '../lib/stats';
+import { startSession } from '../lib/workout';
 import { fromKg } from '../lib/units';
 import { activeSession } from '../lib/workout';
 import { caliData } from './CaliScreen';
@@ -46,6 +47,16 @@ export default function Dashboard() {
     }
     return Array.from({ length: 12 }, (_, i) => { const t = from + i * 7 * DAY; return { t, kg: m.get(t) ?? 0 }; });
   }, []);
+  const muscles = useLiveQuery(() => muscleSets(), []);
+  const today = useLiveQuery(async () => {
+    const dow = (new Date().getDay() + 6) % 7;
+    const planned = (await db.templates.toArray()).filter((t) => !t.deleted && t.days?.includes(dow));
+    if (!planned.length) return null;
+    const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+    const doneToday = new Set((await db.sessions.where('startedAt').aboveOrEqual(d0.getTime()).toArray()).filter((x) => !x.deleted && x.endedAt).map((x) => x.templateId));
+    return planned.map((t) => ({ t, done: doneToday.has(t.id) }));
+  }, []);
+  const nav = useNavigate();
   if (!cons || !ov || !cali || !recent || !tr) return null;
   const empty = recent.length === 0 && !active;
   const groups = ov.groups.filter((g) => g.exercises.length > 0);
@@ -62,6 +73,11 @@ export default function Dashboard() {
       </div>
 
       {active && <Link to={`/session/${active.id}`} className="banner"><Icon name="timer" size={20} /><span className="grow">Resume {active.name}</span><Icon name="chev" size={18} /></Link>}
+      {!active && today?.filter((p) => !p.done).map(({ t }) => (
+        <button key={t.id} className="banner quiet" style={{ width: '100%', textAlign: 'left' }} onClick={async () => nav(`/session/${await startSession(t)}`)}>
+          <Icon name="calendar" size={20} /><span className="grow">Today: {t.name}</span><span className="btn sm primary">Start</span>
+        </button>
+      ))}
       {empty && (
         <div className="card">
           <div style={{ fontWeight: 680, marginBottom: 6 }}>Log your first workout</div>
@@ -110,6 +126,26 @@ export default function Dashboard() {
             <div className="section-title"><span>Weekly volume</span><span className="note">{st.unit} lifted, last 12 weeks</span></div>
             <div className="card" style={{ padding: '14px 10px 8px' }}>
               <WeekBars data={vol.map((v) => ({ t: v.t, v: Math.round(fromKg(v.kg, st.unit)) }))} height={150} fmt={(n) => (n >= 1000 ? Math.round(n / 100) / 10 + 'k' : String(n))} />
+            </div>
+          </section>
+        )}
+
+        {muscles && muscles.length > 0 && (
+          <section className="full">
+            <div className="section-title"><span>Sets per muscle this week</span><span className="note">grey = last week</span></div>
+            <div className="card">
+              {muscles.slice(0, 12).map((m) => (
+                <div key={m.muscle} className="mrow">
+                  <span className="mname">{m.muscle}</span>
+                  <span className="mbar">
+                    <span className="band" />
+                    <span className="last" style={{ width: `${Math.min(m.last / 24, 1) * 100}%` }} />
+                    <span className={'now' + (m.now >= 10 ? ' ok' : '')} style={{ width: `${Math.min(m.now / 24, 1) * 100}%` }} />
+                  </span>
+                  <span className="mval num">{Math.round(m.now * 10) / 10}</span>
+                </div>
+              ))}
+              <div className="xs muted" style={{ marginTop: 10 }}>Shaded band: 10 to 20 sets a week, a common target for growth (Schoenfeld et al., 2017). Secondary muscles count half.</div>
             </div>
           </section>
         )}

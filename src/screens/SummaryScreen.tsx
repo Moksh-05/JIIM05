@@ -7,7 +7,9 @@ import { db, save, type Effort, type WSet } from '../lib/db';
 import { bySession, STATUS_LABEL, working, type Status } from '../lib/progression';
 import { useSettings } from '../lib/settings';
 import { fmtDate, summarizeSession } from '../lib/stats';
-import { fromKg } from '../lib/units';
+import { fmtW, fromKg } from '../lib/units';
+import { toast } from '../components/ui';
+import { bySetOrder } from '../lib/unilateral';
 
 export const statusChip = (s: Status) => (s === 'progressed' ? 'up' : s === 'dropped' ? 'down' : s === 'mixed' ? 'warn' : '');
 const eff = (e: Effort) => (e == null ? null : e < 0 ? 'F' : e);
@@ -101,7 +103,24 @@ export default function SummaryScreen() {
         )}
         <button className="btn block" style={{ marginTop: 14 }} onClick={runAI} disabled={busy}>{busy ? 'Reviewing…' : note ? 'Review again' : 'Review this workout'}</button>
       </div>
-      <Link to="/" className="btn primary block" style={{ marginTop: 14 }}>Done</Link>
+      <div className="row" style={{ marginTop: 14 }}>
+        <button className="btn" onClick={async () => {
+          const lines = [`${session.name} · ${fmtDate(session.startedAt, { weekday: 'short', day: 'numeric', month: 'short' })}`,
+            `${working(sets).length} working sets · ${displayVol.toLocaleString()} ${st.unit}${mins ? ` · ${mins} min` : ''}${sum.compared ? ` · ${sum.progressed}/${sum.compared} progressed` : ''}`, ''];
+          for (const r of sum.results) {
+            const w = working(sets.filter((x) => x.exerciseId === r.ex.id)).sort(bySetOrder);
+            const txt = w.map((x) => `${x.side ? x.side + ' ' : ''}${x.weightKg ? fmtW(x.weightKg, st.unit, false) + '×' : ''}${r.ex.type === 'hold' ? x.seconds + 's' : x.reps}`).join(', ');
+            lines.push(`${r.ex.name}${r.prs.length ? ' (PR)' : ''}: ${txt}`);
+          }
+          lines.push('', 'Logged with JIIM');
+          const text = lines.join('\n');
+          try {
+            if (navigator.share) await navigator.share({ text });
+            else { await navigator.clipboard.writeText(text); toast('Copied to clipboard'); }
+          } catch { /* share sheet closed */ }
+        }}>Share</button>
+        <Link to="/" className="btn primary grow">Done</Link>
+      </div>
     </div>
   );
 }

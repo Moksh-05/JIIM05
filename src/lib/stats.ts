@@ -185,3 +185,29 @@ export function sideBalance(sets: WSet[], ex: Exercise): SideBalance | null {
   const gapPct = hi > 0 ? Math.round((Math.abs(a - b) / hi) * 100) : 0;
   return { L, R, gapPct, weaker: gapPct === 0 ? null : a < b ? 'L' : 'R', lastDate: both[0].date };
 }
+
+/** Working sets per muscle for this week and last week. A set counts 1 for its main muscle and 0.5 for each
+ * secondary muscle; the left and right rows of a unilateral set count once. Cardio is left out. */
+export async function muscleSets(): Promise<{ muscle: string; now: number; last: number }[]> {
+  const weekStart = startOfWeek(Date.now());
+  const from = weekStart - 7 * DAY;
+  const [sets, exercises] = await Promise.all([db.sets.where('date').aboveOrEqual(from).toArray(), db.exercises.toArray()]);
+  const exMap = new Map(exercises.map((e) => [e.id, e]));
+  const now = new Map<string, number>(), last = new Map<string, number>();
+  const seen = new Set<string>();
+  for (const s of sets) {
+    if (s.deleted || !s.done || s.kind === 'warmup') continue;
+    const key = s.sessionId + ':' + (s.pair ?? s.id);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const ex = exMap.get(s.exerciseId);
+    if (!ex || ex.type === 'cardio') continue;
+    const m = s.date >= weekStart ? now : last;
+    const add = (mu: string, v: number) => { if (MUSCLE_GROUP[mu] && mu !== 'cardio') m.set(mu, (m.get(mu) ?? 0) + v); };
+    ex.primary.forEach((mu, i) => add(mu, i === 0 ? 1 : 0.5));
+    ex.secondary.filter((mu) => !ex.primary.includes(mu)).forEach((mu) => add(mu, 0.5));
+  }
+  return [...new Set([...now.keys(), ...last.keys()])]
+    .map((muscle) => ({ muscle, now: now.get(muscle) ?? 0, last: last.get(muscle) ?? 0 }))
+    .sort((a, b) => b.now - a.now || b.last - a.last);
+}

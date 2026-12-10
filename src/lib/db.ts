@@ -40,6 +40,8 @@ export interface Template extends Synced {
   name: string;
   items: TemplateItem[];
   order: number;
+  /** Weekly schedule: 0 = Monday ... 6 = Sunday. */
+  days?: number[];
 }
 
 export interface Session extends Synced {
