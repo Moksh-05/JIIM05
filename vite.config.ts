@@ -49,7 +49,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,png,svg,woff2,json}'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//, /^\/\.well-known\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/\.well-known\//, /^\/privacy\.html/, /^\/delete-account\.html/],
         cleanupOutdatedCaches: true,
         // The service worker itself takes over the moment a new one finishes installing,
         // instead of waiting for every open tab to fully close first. A PWA that's only

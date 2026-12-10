@@ -6,7 +6,6 @@ import { Icon } from './icons';
 export const APP_VERSION = __APP_VERSION__;
 export const BUILD_DATE = __BUILD_DATE__;
 
-let askCheck: (() => Promise<void>) | null = null;
 let readState: (() => { ready: boolean; checking: boolean }) | null = null;
 let applyFn: (() => void) | null = null;
 
@@ -14,11 +13,36 @@ export function applyUpdate() {
   applyFn?.();
 }
 
-/** Ask the service worker to look for a new build. Resolves when the check is done. */
-export async function checkForUpdate(): Promise<'update' | 'current' | 'unsupported'> {
-  if (!askCheck) return 'unsupported';
-  await askCheck();
-  return readState?.().ready ? 'update' : 'current';
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Look for a newer build and wait until it has actually taken over.
+ * `registration.update()` resolves as soon as the new worker starts installing, long before it is
+ * usable, and the worker skips the "waiting" step on its own, so the old code reported "latest
+ * version" while the update was still downloading. This waits for the new worker to activate.
+ * Resolves 'update' when a new version is now active (the caller should reload).
+ */
+export async function checkForUpdate(): Promise<'update' | 'current' | 'offline' | 'unsupported'> {
+  if (!('serviceWorker' in navigator)) return 'unsupported';
+  const reg = await navigator.serviceWorker.getRegistration();
+  if (!reg) return 'unsupported';
+  if (!navigator.onLine) return 'offline';
+  try { await reg.update(); } catch { return navigator.onLine ? 'current' : 'offline'; }
+  await sleep(600);
+  const w = reg.installing ?? reg.waiting;
+  if (!w) return 'current';
+  if (w.state !== 'activated') {
+    await new Promise<void>((resolve) => {
+      const check = () => {
+        if (w.state === 'installed') w.postMessage({ type: 'SKIP_WAITING' });
+        if (w.state === 'activated' || w.state === 'redundant') { w.removeEventListener('statechange', check); resolve(); }
+      };
+      w.addEventListener('statechange', check);
+      setTimeout(resolve, 45000);
+      check();
+    });
+  }
+  return w.state === 'redundant' ? 'current' : 'update';
 }
 
 export function useUpdateInfo() {
@@ -41,19 +65,13 @@ export function useUpdateInfo() {
  * Also powers "Check for updates" in Settings.
  */
 export function UpdateGate() {
-  const [checking, setChecking] = useState(false);
+  const checking = false;
   const [dismissed, setDismissed] = useState(false);
   const loc = useLocation();
   const inSession = /^\/session\/[^/]+$/.test(loc.pathname);
   const { needRefresh: [needRefresh], updateServiceWorker } = useRegisterSW({
     onRegisteredSW(_url, reg) {
       if (!reg) return;
-      askCheck = async () => {
-        setDismissed(false);
-        setChecking(true);
-        try { await reg.update(); } catch { /* offline: nothing to check */ }
-        setTimeout(() => setChecking(false), 400);
-      };
       // a quiet check each time the app is brought back to the foreground
       const onVisible = () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); };
       document.addEventListener('visibilitychange', onVisible);

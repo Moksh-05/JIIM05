@@ -7,7 +7,7 @@ import { db, getKV } from '../lib/db';
 import { download, exportCSV, exportJSON, fixImportedExercises, importJSON, undoImport } from '../lib/importer';
 import { updateSettings, useSettings } from '../lib/settings';
 import { fmtDate } from '../lib/stats';
-import { getAuth, onSync, pendingCount, signIn, signOut, supabase, syncNow, syncState } from '../lib/sync';
+import { deleteAccount, getAuth, onSync, pendingCount, signIn, signOut, supabase, syncNow, syncState } from '../lib/sync';
 
 export function useSync() {
   const [s, setS] = useState(syncState());
@@ -33,6 +33,7 @@ export function AccountRow() {
   const pending = useLiveQuery(() => pendingCount(), [sync.state]);
   const [menu, setMenu] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
+  const [del, setDel] = useState(false);
   if (!supabase) {
     return (
       <div className="card">
@@ -71,7 +72,11 @@ export function AccountRow() {
         { label: 'Sync now', onClick: () => { syncNow(); toast('Syncing'); } },
         { label: 'Switch account', hint: 'Keeps each log separate', onClick: () => signIn() },
         { label: 'Sign out', danger: true, onClick: () => signOut() },
+        { label: 'Delete account and data', danger: true, onClick: () => setDel(true) },
       ]} />
+      <ConfirmSheet open={del} onClose={() => setDel(false)} title="Delete your account?" danger confirmLabel="Delete everything"
+        message="This permanently deletes your sign-in and everything synced to the cloud: workouts, body metrics, friends and challenges. Data on this device is erased too. It cannot be undone. Download a backup first if you want to keep it."
+        onConfirm={async () => { try { await deleteAccount(); toast('Account deleted'); } catch (e: any) { toast(e.message ?? 'Could not delete the account'); } setDel(false); }} />
     </>
   );
 }
@@ -94,8 +99,13 @@ export default function SettingsScreen() {
   const update = async () => {
     setChecking(true);
     const r = await checkForUpdate();
+    if (r === 'update') {
+      toast('Updating JIIM…');
+      setTimeout(() => window.location.reload(), 500);
+      return; // keep the button disabled until the reload
+    }
     setChecking(false);
-    toast(r === 'update' ? 'Update ready, tap Update below' : r === 'current' ? "You're on the latest version" : 'Updates need the installed app');
+    toast(r === 'current' ? "You're on the latest version" : r === 'offline' ? 'You are offline. Connect to the internet to check.' : 'Updates need the installed app or a browser with offline support');
   };
 
   return (
@@ -174,7 +184,7 @@ export default function SettingsScreen() {
         <div className="section-title"><span>App</span></div>
         <div className="list">
           <button className="item" onClick={updateInfo.ready ? applyUpdate : update} disabled={checking}>
-            <span className="grow"><span className="t">{updateInfo.ready ? 'Install available update' : 'Check for updates'}</span><span className="s">Version {APP_VERSION}</span></span>
+            <span className="grow"><span className="t">{checking ? 'Checking…' : updateInfo.ready ? 'Install available update' : 'Check for updates'}</span><span className="s">Version {APP_VERSION}</span></span>
             {updateInfo.ready ? <span className="btn sm primary">Update</span> : <Icon name="sync" size={18} />}
           </button>
           <button className="item" onClick={async () => {
