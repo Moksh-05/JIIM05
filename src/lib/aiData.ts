@@ -1,9 +1,12 @@
 import { db } from './db';
+import { issueLabel } from './form';
 import { bySession, exerciseHistory, isStalled, STATUS_LABEL, working } from './progression';
 import { computePRs, DAY, liveSets, startOfWeek, weeklyStats } from './stats';
 import { DEFAULTS, type Settings } from './settings';
 
 /** Data for the training review: weekly rates, per-exercise histories (last 8 weeks), body weight, notes. */
+const FORM = { 1: 'poor form', 2: 'ok form', 3: 'good form' } as const;
+
 export async function trendData() {
   const from = Date.now() - 56 * DAY;
   const [weeks, sets, exs, metrics] = await Promise.all([weeklyStats(startOfWeek(from)), liveSets(), db.exercises.toArray(), db.metrics.toArray()]);
@@ -19,7 +22,7 @@ export async function trendData() {
       return {
         name: ex.name, stalled: isStalled(h), sessions: bySession(ss).map((g) => ({ date: new Date(g.date).toISOString().slice(0, 10),
           result: STATUS_LABEL[h.find((x) => x.sessionId === g.sessionId)?.status ?? 'first'],
-          sets: working(g.sets).map((s) => [s.weightKg == null ? null : Math.round(s.weightKg * 10) / 10, s.reps ?? s.seconds, s.effort == null ? null : s.effort < 0 ? 'F' : s.effort, s.side === 'L' ? 'left' : s.side === 'R' ? 'right' : null]) })),
+          sets: working(g.sets).map((s) => [s.weightKg == null ? null : Math.round(s.weightKg * 10) / 10, s.reps ?? s.seconds, s.effort == null ? null : s.effort < 0 ? 'F' : s.effort, s.side === 'L' ? 'left' : s.side === 'R' ? 'right' : null, s.form == null ? null : FORM[s.form], (s.issues ?? []).map(issueLabel)]) })),
         notes: notes.filter((n) => n.exerciseId === id).map((n) => n.note).slice(-3),
       };
     }),

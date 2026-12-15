@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AiText, TopBar } from '../components/ui';
 import { callAI } from '../lib/ai';
+import { issueLabel } from '../lib/form';
 import { db, save, type Effort, type WSet } from '../lib/db';
 import { bySession, STATUS_LABEL, working, type Status } from '../lib/progression';
 import { useSettings } from '../lib/settings';
@@ -13,7 +14,7 @@ import { bySetOrder } from '../lib/unilateral';
 
 export const statusChip = (s: Status) => (s === 'progressed' ? 'up' : s === 'dropped' ? 'down' : s === 'mixed' ? 'warn' : '');
 const eff = (e: Effort) => (e == null ? null : e < 0 ? 'F' : e);
-const setTxt = (s: WSet) => ({ kg: s.weightKg == null ? null : Math.round(s.weightKg * 10) / 10, reps: s.reps, sec: s.seconds, effort: eff(s.effort), kind: s.kind, side: s.side === 'L' ? 'left' : s.side === 'R' ? 'right' : undefined });
+const setTxt = (s: WSet) => ({ kg: s.weightKg == null ? null : Math.round(s.weightKg * 10) / 10, reps: s.reps, sec: s.seconds, effort: eff(s.effort), kind: s.kind, side: s.side === 'L' ? 'left' : s.side === 'R' ? 'right' : undefined, form: s.form == null ? undefined : (['', 'poor', 'ok', 'good'] as const)[s.form], issues: s.issues?.length ? s.issues.map(issueLabel) : undefined });
 
 /** Data sent to the AI: this session, the last 4 sessions per exercise, and the rule-based results. */
 export async function aiSessionData(sessionId: string) {

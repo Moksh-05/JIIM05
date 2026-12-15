@@ -27,7 +27,7 @@ Keep it under 200 words.`,
 **Form and pain** (only if notes mention it)
 Keep it under 300 words.`,
   chat: `You are chatting with the user about their training inside their workout app.
-DATA below is their own log for the last 8 weeks (weekly progression rates, each exercise's sessions as [kg, reps or seconds, effort], stalls, notes, body weight, PRs).
+DATA below is their own log for the last 8 weeks (weekly progression rates, each exercise's sessions as [kg, reps or seconds, effort, side, form rating, tagged form issues]; better form at the same load and reps counts as progress, and repeated form issues deserve a mention with a fix, stalls, notes, body weight, PRs).
 Use DATA for every fact about them; if DATA does not cover something, say so instead of guessing.
 Answer the latest message directly. Keep replies under 150 words unless they ask for detail or a plan. Use short paragraphs or a short list. Ask one clarifying question only if you truly need it.`,
   scan: `This is a photo of a body composition scan printout from a gym machine.
