@@ -24,12 +24,16 @@ let bodyKg = 70;
 export const setBodyKg = (kg: number | null | undefined) => { if (kg && kg > 20) bodyKg = kg; };
 
 /** +1 beat, 0 equal, -1 fell behind. */
-export function compareSet(cur: WSet, prev: WSet | undefined, type: ExType): -1 | 0 | 1 {
+export function compareSet(cur: WSet, prev: WSet | undefined, type: ExType, useForm = true): -1 | 0 | 1 {
   if (!prev) return 1; // an extra set compared with last time counts as more work
   const [w, r] = perf(cur, type);
   const [pw, pr] = perf(prev, type);
   const eps = 0.01;
-  if (Math.abs(w - pw) < eps) return r > pr ? 1 : r < pr ? -1 : 0;
+  if (Math.abs(w - pw) < eps) {
+    if (r !== pr) return r > pr ? 1 : -1;
+    // same weight and reps: visibly better form counts as progress (a dip is shown in the form trend, not as a drop)
+    return useForm && cur.form != null && prev.form != null && cur.form > prev.form ? 1 : 0;
+  }
   if (w > pw && r >= pr) return 1;
   if (w < pw && r <= pr) return -1;
   // weight and reps moved in opposite directions: break the tie with estimated strength
@@ -46,8 +50,19 @@ export type Status = 'progressed' | 'mixed' | 'held' | 'dropped' | 'first';
 export const working = (sets: WSet[]) =>
   sets.filter((s) => s.kind === 'working' && s.done && !s.deleted).sort(bySetOrder);
 
+/** Average form (1 to 3) over rated working sets, null when none are rated. */
+export function avgForm(sets: WSet[]): number | null {
+  const r = working(sets).filter((s) => s.form != null);
+  return r.length ? r.reduce((a, s) => a + (s.form as number), 0) / r.length : null;
+}
+
+/** Form must rise by at least this much (1 to 3 scale) between sessions to count as progress. */
+export const FORM_STEP = 0.5;
+
 export interface ExerciseResult {
   status: Status;
+  /** True when the exercise only counts as progressed because form improved. */
+  viaForm?: boolean;
   marks: (-1 | 0 | 1)[]; // per current working set
 }
 
@@ -57,17 +72,23 @@ export function compareSessions(cur: WSet[], prev: WSet[] | null, type: ExType):
   const p = working(prev);
   // Left and right are compared with their own side last time (rows without a side compare with each other).
   const marks: (-1 | 0 | 1)[] = new Array(c.length).fill(0);
+  let loadUp = false; // some set beat last time on weight or reps alone
   let missing = 0;
   for (const side of ['L', 'R', '']) {
     const idx = c.map((s, i) => [s, i] as const).filter(([s]) => (s.side ?? '') === side);
     const ps = p.filter((s) => (s.side ?? '') === side);
-    idx.forEach(([s, i], k) => { marks[i] = compareSet(s, ps[k], type); });
+    idx.forEach(([s, i], k) => { marks[i] = compareSet(s, ps[k], type); if (compareSet(s, ps[k], type, false) > 0) loadUp = true; });
     missing += Math.max(0, ps.length - idx.length);
   }
   const up = marks.some((m) => m > 0);
   const down = marks.some((m) => m < 0) || missing > 0;
-  const status: Status = up && !down ? 'progressed' : up && down ? 'mixed' : down ? 'dropped' : 'held';
-  return { status, marks };
+  let status: Status = up && !down ? 'progressed' : up && down ? 'mixed' : down ? 'dropped' : 'held';
+  // same weight and reps, but cleaner form than last time (both sessions rated): that is progress too
+  const fc = avgForm(cur), fp = avgForm(prev);
+  const formUp = fc != null && fp != null && fc - fp >= FORM_STEP;
+  let viaForm = up && !loadUp;
+  if (formUp && status === 'held') { status = 'progressed'; viaForm = true; }
+  return { status, marks, viaForm };
 }
 
 /** Group sets by session, ordered oldest first. */
@@ -88,6 +109,10 @@ export interface HistoryRow {
   status: Status;
   best: WSet | null;
   e1rm: number | null;
+  /** Average form this session (1 to 3), null if unrated. */
+  form: number | null;
+  /** Counted as progressed because of better form alone. */
+  viaForm: boolean;
 }
 
 /** Session-by-session history of one exercise with progression status. */
@@ -98,7 +123,7 @@ export function exerciseHistory(sets: WSet[], ex: Exercise): HistoryRow[] {
     const w = working(g.sets);
     const best = bestSet(w, ex.type);
     const e = Math.max(0, ...w.map((s) => e1rm(s.weightKg, s.reps, s.effort) ?? 0)) || null;
-    return { sessionId: g.sessionId, date: g.date, status: res.status, best, e1rm: ex.type === 'weight' ? e : null };
+    return { sessionId: g.sessionId, date: g.date, status: res.status, best, e1rm: ex.type === 'weight' ? e : null, form: avgForm(g.sets), viaForm: !!res.viaForm };
   });
 }
 

@@ -120,7 +120,7 @@ export async function setUnilateral(x: SessionExercise, on: boolean) {
     if (on && !s.side) {
       const pair = uid().slice(0, 8);
       await patch('sets', s.id, { side: 'L', pair });
-      await save<Partial<WSet>>('sets', { ...s, id: undefined, side: 'R', pair, done: 0, effort: null });
+      await save<Partial<WSet>>('sets', { ...s, id: undefined, side: 'R', pair, done: 0, effort: null, form: null, issues: [] });
     } else if (!on) {
       if (s.side === 'R') await remove('sets', s.id);
       else if (s.side === 'L') await patch('sets', s.id, { side: null, pair: null });

@@ -7,6 +7,7 @@ import { primeAudio, startRest, stopRest } from '../components/RestTimer';
 import { nextTarget, warmupPlan } from '../lib/coach';
 import { ConfirmSheet, Icon, Menu, Sheet, toast, TopBar } from '../components/ui';
 import { db, patch, remove, type Effort, type Exercise, type SessionExercise, type Side, type Unit, type WSet } from '../lib/db';
+import { FORM_ISSUES, FORM_LABEL, type Form } from '../lib/form';
 import { bySetOrder, isUnilateral, SIDE_LABEL } from '../lib/unilateral';
 import { compareSet, working } from '../lib/progression';
 import { useSettings } from '../lib/settings';
@@ -293,6 +294,7 @@ function SetRow({ s, ex, unit, label, prev, rest, live, side, mate }: { s: WSet;
   const [w, setW] = useState(isCardio ? distDisp(s.distanceKm) : inputVal(s.weightKg, unit));
   const [r, setR] = useState(isCardio ? (s.seconds != null ? String(Math.round((s.seconds / 60) * 10) / 10) : '') : ex.type === 'hold' ? String(s.seconds ?? '') : String(s.reps ?? ''));
   const [menu, setMenu] = useState(false);
+  const [issues, setIssues] = useState(false);
   useEffect(() => { setW(isCardio ? distDisp(s.distanceKm) : inputVal(s.weightKg, unit)); }, [s.weightKg, s.distanceKm, unit, isCardio]);
   useEffect(() => { setR(isCardio ? (s.seconds != null ? String(Math.round((s.seconds / 60) * 10) / 10) : '') : ex.type === 'hold' ? String(s.seconds ?? '') : String(s.reps ?? '')); }, [s.reps, s.seconds, ex.type, isCardio]);
 
@@ -361,6 +363,24 @@ function SetRow({ s, ex, unit, label, prev, rest, live, side, mate }: { s: WSet;
           </div>
         )}
       </div>
+      {s.kind === 'working' && (
+        <div className="form-line">
+          <span className="lbl">Form</span>
+          {([1, 2, 3] as Form[]).map((f) => (
+            <button key={f} className={'fm f' + f + (s.form === f ? ' on' : '')} onClick={() => patch('sets', s.id, { form: s.form === f ? null : f })}>{FORM_LABEL[f]}</button>
+          ))}
+          <button className={'fm iss' + (s.issues?.length ? ' on' : '')} onClick={() => setIssues(true)}>{s.issues?.length ? `${s.issues.length} issue${s.issues.length > 1 ? 's' : ''}` : '+ Issue'}</button>
+        </div>
+      )}
+      <Sheet open={issues} onClose={() => setIssues(false)} title="What went wrong?">
+        <div className="chips">
+          {FORM_ISSUES.map((i) => {
+            const on = s.issues?.includes(i.id);
+            return <button key={i.id} className={'chip' + (on ? ' on' : '')} onClick={() => patch('sets', s.id, { issues: on ? (s.issues ?? []).filter((x) => x !== i.id) : [...(s.issues ?? []), i.id] })}>{i.label}</button>;
+          })}
+        </div>
+        <p className="xs muted">Tag it here or write it in the exercise note. Both feed the recurring issues list.</p>
+      </Sheet>
       <Menu open={menu} onClose={() => setMenu(false)} items={[
         { label: 'Working set', hint: s.kind === 'working' ? '✓' : '', onClick: () => setKind('working') },
         { label: 'Warm-up set', hint: s.kind === 'warmup' ? '✓' : '', onClick: () => setKind('warmup') },

@@ -83,6 +83,10 @@ export interface WSet extends Synced {
   side?: Side | null;
   /** Shared by the left and right rows of one set. */
   pair?: string | null;
+  /** Form quality: 1 poor, 2 ok, 3 good. Undefined or null = not rated. */
+  form?: 1 | 2 | 3 | null;
+  /** Tagged form problems (ids from lib/form.ts). */
+  issues?: string[];
   importBatch?: string;
 }
 

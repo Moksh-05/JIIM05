@@ -6,6 +6,7 @@ import { ExerciseForm } from '../components/ExercisePicker';
 import { Empty, Icon, Menu, Sheet, toast, TopBar } from '../components/ui';
 import { db, patch, remove, save, type Exercise, type Goal } from '../lib/db';
 import { GROUPS, IMG_BASE, MUSCLE_GROUP } from '../lib/library';
+import { formTrend, recurringIssues } from '../lib/form';
 import { exerciseHistory, isStalled, STATUS_LABEL, working } from '../lib/progression';
 import { useSettings } from '../lib/settings';
 import { computePRs, fmtDate, sideBalance } from '../lib/stats';
@@ -103,7 +104,12 @@ export function ExerciseDetail() {
   const [editing, setEditing] = useState(false);
   const [goal, setGoal] = useState(false);
   const [showHow, setShowHow] = useState(false);
-  if (!ex || !sets) return null;
+  const sxs = useLiveQuery(async () => (await db.sx.where('exerciseId').equals(id).toArray()).filter((x) => !x.deleted), [id]);
+  if (!ex || !sets || !sxs) return null;
+  const formPts = formTrend(sets);
+  const issueInfo = recurringIssues(sets, sxs);
+  const recurring = issueInfo.issues.filter((i) => i.sessions >= 2);
+  const oneOff = issueInfo.issues.filter((i) => i.sessions < 2);
   const hist = exerciseHistory(sets, ex);
   const pr = computePRs(sets, ex);
   const stalled = isStalled(hist);
@@ -180,6 +186,24 @@ export function ExerciseDetail() {
           <TrendChart data={series} name={ex.type === 'weight' ? 'Est. 1RM' : 'Best'} />
         </div>
       )}
+      {formPts.length > 1 && (
+        <div className="card">
+          <h3>Form trend</h3>
+          <TrendChart data={formPts.map((p) => ({ t: p.date, v: p.form }))} name="Form" fmt={(n) => ['', 'Poor', 'OK', 'Good'][Math.round(n)] ?? String(n)} />
+          <div className="xs muted" style={{ marginTop: 6 }}>Average of rated working sets. Better form at the same weight and reps counts as progress.</div>
+        </div>
+      )}
+      {(issueInfo.issues.length > 0 || issueInfo.notes.length > 0) && (
+        <div className="card">
+          <h3>What goes wrong</h3>
+          {recurring.length > 0 && <div className="list" style={{ marginBottom: 8 }}>{recurring.map((i) => (
+            <div key={i.id} className="item"><span className="grow small">{i.label}</span><span className={'chip ' + (i.recent ? 'warn' : '')}>{i.sessions} of {i.of} sessions</span></div>
+          ))}</div>}
+          {oneOff.length > 0 && <div className="xs muted" style={{ marginBottom: 8 }}>Seen once: {oneOff.map((i) => i.label.toLowerCase()).join(', ')}</div>}
+          {issueInfo.notes.slice(0, 3).map((n, i) => <div key={i} className="xs muted" style={{ marginTop: 4 }}>{fmtDate(n.date)}: {n.text}</div>)}
+          {recurring.length === 0 && issueInfo.issues.length === 0 && <div className="xs faint" style={{ marginTop: 6 }}>No known issues found in notes yet.</div>}
+        </div>
+      )}
       {hist.length > 0 && (
         <section className="section">
           <div className="section-title row between"><span>Sessions</span>{progressedPct != null && <span className="note">{progressedPct}% progressed</span>}</div>
@@ -190,9 +214,9 @@ export function ExerciseDetail() {
                 <Link key={h.sessionId} to={`/session/${h.sessionId}/summary`} className="item">
                   <div className="grow">
                     <div className="small">{fmtDate(h.date, { day: 'numeric', month: 'short', year: 'numeric' })}</div>
-                    <div className="xs muted num">{w.map((s) => `${s.side ? s.side + ' ' : ''}${ex.type === 'weight' ? fmtW(s.weightKg, u, false) + '×' : s.weightKg ? '+' + fmtW(s.weightKg, u, false) + '×' : ''}${ex.type === 'hold' ? s.seconds + 's' : s.reps}${s.effort == null ? '' : s.effort < 0 ? 'F' : ''}`).join('  ')}</div>
+                    <div className="xs muted num">{w.map((s) => `${s.side ? s.side + ' ' : ''}${ex.type === 'weight' ? fmtW(s.weightKg, u, false) + '×' : s.weightKg ? '+' + fmtW(s.weightKg, u, false) + '×' : ''}${ex.type === 'hold' ? s.seconds + 's' : s.reps}${s.effort == null ? '' : s.effort < 0 ? 'F' : ''}${s.form === 1 ? '↓' : s.form === 3 ? '✓' : ''}`).join('  ')}</div>
                   </div>
-                  <span className={'chip ' + statusChip(h.status)}>{STATUS_LABEL[h.status]}</span>
+                  <span className={'chip ' + statusChip(h.status)}>{STATUS_LABEL[h.status]}{h.viaForm ? ' (form)' : ''}</span>
                 </Link>
               );
             })}
