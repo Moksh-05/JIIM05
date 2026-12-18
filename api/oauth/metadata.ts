@@ -1,4 +1,4 @@
-import { json } from '../../_jiim';
+import { json } from '../../_jiim.js';
 
 export default function handler(req: any, res: any) {
   const origin = 'https://jiim-app.vercel.app';
