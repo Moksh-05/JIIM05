@@ -4,7 +4,16 @@ export const SUPABASE_URL = env.VITE_SUPABASE_URL || 'https://yohltnqnwxnmotnjys
 export const SUPABASE_ANON_KEY = env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_5BFgbK0erAQZ_xNtgS7XOw_jE448t8D';
 
 export function json(res: any, status: number, body: unknown, headers: Record<string,string> = {}) {
-  res.status(status).set({ 'Content-Type': 'application/json; charset=utf-8', ...headers }).send(JSON.stringify(body));
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  for (const [key, value] of Object.entries(headers)) res.setHeader(key, value);
+  res.end(JSON.stringify(body));
+}
+
+export function redirect(res: any, location: string) {
+  res.statusCode = 302;
+  res.setHeader('Location', location);
+  res.end();
 }
 
 export function bearer(req: any): string | null {
@@ -27,10 +36,7 @@ export async function supabaseRecords(token: string) {
   url.searchParams.set('order', 'server_ts.desc');
   url.searchParams.set('limit', '1000');
   const response = await fetch(url, {
-    headers: {
-      apikey: SUPABASE_ANON_KEY,
-      Authorization: `Bearer ${token}`,
-    },
+    headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` },
   });
   const body = await response.text();
   if (!response.ok) throw new Error(`Supabase request failed (${response.status}): ${body.slice(0, 300)}`);
