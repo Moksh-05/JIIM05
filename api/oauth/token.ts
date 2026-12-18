@@ -1,4 +1,4 @@
-import { decode, json, SUPABASE_ANON_KEY, SUPABASE_URL } from '../_jiim';
+import { decode, json, SUPABASE_ANON_KEY, SUPABASE_URL } from '../_jiim.js';
 async function validPkce(verifier: string, challenge: string) { if (!challenge) return true; const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)); const bytes = new Uint8Array(digest); let binary = ''; for (const b of bytes) binary += String.fromCharCode(b); return Buffer.from(binary, 'binary').toString('base64url') === challenge; }
 export async function POST(request: Request) {
   const form = new URLSearchParams(await request.text()); const code = form.get('code') || ''; const verifier = form.get('code_verifier') || ''; const redirectUri = form.get('redirect_uri') || '';
