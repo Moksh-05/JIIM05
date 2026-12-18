@@ -1,4 +1,4 @@
-import { decode, encode, json } from '../_jiim';
+import { decode, encode, json, redirect } from '../_jiim';
 
 export default function handler(req: any, res: any) {
   const q = new URL(req.url, 'https://jiim-app.vercel.app').searchParams;
@@ -13,8 +13,6 @@ export default function handler(req: any, res: any) {
     const target = new URL(envelope.redirectUri);
     target.searchParams.set('code', ourCode);
     if (envelope.state) target.searchParams.set('state', envelope.state);
-    return res.redirect(302, target.toString());
-  } catch {
-    return json(res, 400, { error: 'invalid_state' });
-  }
+    return redirect(res, target.toString());
+  } catch { return json(res, 400, { error: 'invalid_state' }); }
 }
