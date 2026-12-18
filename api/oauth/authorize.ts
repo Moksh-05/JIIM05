@@ -1,4 +1,4 @@
-import { encode, json, SUPABASE_URL } from '../_jiim';
+import { encode, json, SUPABASE_URL } from '../_jiim.js';
 export async function GET(request: Request) {
   const q = new URL(request.url).searchParams; const redirectUri = q.get('redirect_uri') || ''; const state = q.get('state') || ''; const challenge = q.get('code_challenge') || ''; const method = q.get('code_challenge_method') || 'S256';
   if (!redirectUri.startsWith('https://') && !redirectUri.startsWith('http://localhost')) return json(400, { error: 'Unsupported redirect_uri' });
