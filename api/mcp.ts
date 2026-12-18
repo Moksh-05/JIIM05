@@ -1,4 +1,4 @@
-import { bearer, json, supabaseRecords } from './_jiim';
+import { bearer, json, supabaseRecords } from './_jiim.js';
 
 const fitnessTables = ['exercises', 'templates', 'sessions', 'sx', 'sets', 'metrics', 'goals'];
 function rpc(id: unknown, result: unknown) { return { jsonrpc: '2.0', id, result }; }
