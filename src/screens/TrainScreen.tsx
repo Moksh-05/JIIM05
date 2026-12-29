@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ExercisePicker } from '../components/ExercisePicker';
-import { ConfirmSheet, Icon, Menu, Sheet, TopBar } from '../components/ui';
+import { ConfirmSheet, Icon, Menu, Sheet, TopBar, ScreenSkeleton } from '../components/ui';
 import { db, patch, remove, save, type Template } from '../lib/db';
 import { fmtDate } from '../lib/stats';
 import { activeSession, repeatSession, startSession } from '../lib/workout';
@@ -162,7 +162,7 @@ export function TemplateScreen() {
   const exs = useLiveQuery(async () => new Map((await db.exercises.toArray()).map((e) => [e.id, e])), []);
   const [picker, setPicker] = useState(false);
   const [name, setName] = useState<string | null>(null);
-  if (!t || !exs) return null;
+  if (!t || !exs) return <ScreenSkeleton />;
   const items = t.items;
   const setItems = (it: Template['items']) => patch('templates', id, { items: it });
   return (

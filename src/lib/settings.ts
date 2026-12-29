@@ -9,6 +9,7 @@ export interface Settings {
   weeklyGoal: number;
   restSound: boolean;
   keepAwake: boolean;
+  restNotify: boolean;
 }
 
 export const CARD_NAMES: Record<string, string> = {
@@ -29,6 +30,7 @@ export const DEFAULTS: Settings = {
   weeklyGoal: 4,
   restSound: true,
   keepAwake: true,
+  restNotify: false,
 };
 
 export function useSettings(): Settings {

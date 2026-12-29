@@ -103,7 +103,7 @@ function Shell() {
   useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
   return (
     <div className={'app' + (wide ? ' wide' : '')}>
-      <nav className="sidebar">
+      <nav className="sidebar" aria-label="Main">
         <div className="brand"><Logo size={15} /></div>
         {TABS.map((t) => {
           const active = isTabActive(t.to, loc.pathname);
@@ -139,7 +139,7 @@ function Shell() {
         </Routes>
       </ErrorBoundary>
       {!inSession && (
-        <nav className="tabbar">
+        <nav className="tabbar" aria-label="Main">
           {TABS.map((t) => {
             const active = isTabActive(t.to, loc.pathname);
             return (

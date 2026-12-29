@@ -6,13 +6,36 @@ let total = 0;
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
 
+let cfg = { sound: true, notify: false };
+let timeout: ReturnType<typeof setTimeout> | undefined;
+
+/** Fires once when rest ends. A plain timeout is used besides the 500ms tick because the tick is throttled when the page is hidden. */
+function finish() {
+  if (!endAt || Date.now() < endAt) return;
+  endAt = 0;
+  navigator.vibrate?.([250, 120, 250]);
+  if (cfg.sound) beep();
+  if (cfg.notify && document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+    const opts: NotificationOptions = { body: 'Time for your next set', tag: 'jiim-rest', icon: '/icon-192.png' };
+    navigator.serviceWorker?.ready
+      .then((r) => r.showNotification('Rest is over', opts))
+      .catch(() => { try { new Notification('Rest is over', opts); } catch { /* not allowed here */ } });
+  }
+  emit();
+}
+function schedule() {
+  clearTimeout(timeout);
+  if (endAt) timeout = setTimeout(finish, Math.max(0, endAt - Date.now()) + 20);
+}
+
 export function startRest(sec: number) {
   total = sec;
   endAt = Date.now() + sec * 1000;
+  schedule();
   emit();
 }
-const adjust = (d: number) => { endAt += d * 1000; total = Math.max(total + d, 1); emit(); };
-export const stopRest = () => { endAt = 0; emit(); };
+const adjust = (d: number) => { endAt += d * 1000; total = Math.max(total + d, 1); schedule(); emit(); };
+export const stopRest = () => { endAt = 0; clearTimeout(timeout); emit(); };
 const stop = stopRest;
 
 let audio: AudioContext | null = null;
@@ -44,20 +67,14 @@ export function primeAudio() {
 
 export function RestTimer() {
   const [, force] = useState(0);
-  const { restSound } = useSettings();
+  const { restSound, restNotify } = useSettings();
+  cfg = { sound: restSound, notify: restNotify };
   useEffect(() => {
     const f = () => force((x) => x + 1);
     subs.add(f);
-    const t = setInterval(() => {
-      if (endAt && Date.now() >= endAt) {
-        endAt = 0;
-        navigator.vibrate?.([250, 120, 250]);
-        if (restSound) beep();
-      }
-      f();
-    }, 500);
+    const t = setInterval(() => { finish(); f(); }, 500);
     return () => { subs.delete(f); clearInterval(t); };
-  }, [restSound]);
+  }, []);
   if (!endAt) return null;
   const left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
   const m = Math.floor(left / 60);
