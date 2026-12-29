@@ -128,7 +128,7 @@ export default function SettingsScreen() {
               {[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
           </div>
-          <div className="item"><span className="grow"><span className="t">Rest timer</span><span className="s">Starts when you tick a set</span></span><Toggle on={st.restOn} onChange={(v) => updateSettings({ restOn: v })} /></div>
+          <div className="item"><span className="grow"><span className="t">Rest timer</span><span className="s">Starts when you tick a set</span></span><Toggle label="Rest timer" on={st.restOn} onChange={(v) => updateSettings({ restOn: v })} /></div>
           {st.restOn && (
             <div className="item"><span className="grow"><span className="t">Default rest</span></span>
               <select className="input" style={{ width: 110, height: 40 }} value={st.restSec} onChange={(e) => updateSettings({ restSec: +e.target.value })}>
@@ -136,8 +136,15 @@ export default function SettingsScreen() {
               </select>
             </div>
           )}
-          {st.restOn && <div className="item"><span className="grow"><span className="t">Rest timer sound</span><span className="s">Short beep plus vibration when rest ends</span></span><Toggle on={st.restSound} onChange={(v) => updateSettings({ restSound: v })} /></div>}
-          <div className="item"><span className="grow"><span className="t">Keep screen on during workouts</span><span className="s">Stops the phone locking between sets</span></span><Toggle on={st.keepAwake} onChange={(v) => updateSettings({ keepAwake: v })} /></div>
+          {st.restOn && <div className="item"><span className="grow"><span className="t">Rest timer sound</span><span className="s">Short beep plus vibration when rest ends</span></span><Toggle label="Rest timer sound" on={st.restSound} onChange={(v) => updateSettings({ restSound: v })} /></div>}
+          {st.restOn && 'Notification' in window && <div className="item"><span className="grow"><span className="t">Rest alert when app is in background</span><span className="s">Notification when rest ends. May be late if the phone locks, so keep the screen on</span></span><Toggle label="Rest alert notification" on={st.restNotify} onChange={async (v) => {
+            if (v && Notification.permission !== 'granted') {
+              const p = await Notification.requestPermission();
+              if (p !== 'granted') { toast('Notifications are blocked for this app'); return; }
+            }
+            updateSettings({ restNotify: v });
+          }} /></div>}
+          <div className="item"><span className="grow"><span className="t">Keep screen on during workouts</span><span className="s">Stops the phone locking between sets</span></span><Toggle label="Keep screen on" on={st.keepAwake} onChange={(v) => updateSettings({ keepAwake: v })} /></div>
         </div>
       </section>
 

@@ -5,7 +5,7 @@ import { ExercisePicker } from '../components/ExercisePicker';
 import { PlateCalc } from '../components/PlateCalc';
 import { primeAudio, startRest, stopRest } from '../components/RestTimer';
 import { nextTarget, warmupPlan } from '../lib/coach';
-import { ConfirmSheet, Icon, Menu, Sheet, toast, TopBar } from '../components/ui';
+import { ConfirmSheet, Icon, Menu, Sheet, toast, TopBar, ScreenSkeleton } from '../components/ui';
 import { db, patch, remove, type Effort, type Exercise, type SessionExercise, type Side, type Unit, type WSet } from '../lib/db';
 import { FORM_ISSUES, FORM_LABEL, type Form } from '../lib/form';
 import { bySetOrder, isUnilateral, SIDE_LABEL } from '../lib/unilateral';
@@ -62,7 +62,7 @@ export default function SessionScreen() {
   const isLive = session != null && !session.deleted && session.endedAt == null;
   useWakeLock(isLive && settings.keepAwake);
 
-  if (session === undefined || !sxs || !sets) return null;
+  if (session === undefined || !sxs || !sets) return <ScreenSkeleton />;
   if (!session || session.deleted) return <div className="main"><TopBar title="Workout" back /><div className="empty">This workout was deleted.</div></div>;
   const live = session.endedAt == null;
   const doneSets = sets.filter((s) => s.done);
@@ -347,11 +347,11 @@ function SetRow({ s, ex, unit, label, prev, rest, live, side, mate }: { s: WSet;
         <button className={'set-no ' + s.kind} onClick={() => setMenu(true)} aria-label={side ? `Set ${label}, ${SIDE_LABEL[side]}` : 'Set options'}>
           <span>{label}</span>{side && <i className={'side side-' + side}>{side}</i>}
         </button>
-        <input className="set-in" inputMode="decimal" value={w} placeholder={ex.type === 'weight' ? '0' : '–'} onChange={(e) => setW(e.target.value)} onBlur={commit} onFocus={(e) => e.target.select()} />
-        <input className="set-in" inputMode="decimal" value={r} placeholder="0" onChange={(e) => setR(e.target.value)} onBlur={commit} onFocus={(e) => e.target.select()} />
+        <input className="set-in" aria-label={ex.type === 'weight' ? 'Weight' : 'Added weight'} inputMode="decimal" value={w} placeholder={ex.type === 'weight' ? '0' : '–'} onChange={(e) => setW(e.target.value)} onBlur={commit} onFocus={(e) => e.target.select()} />
+        <input className="set-in" aria-label="Reps" inputMode="decimal" value={r} placeholder="0" onChange={(e) => setR(e.target.value)} onBlur={commit} onFocus={(e) => e.target.select()} />
         <div className="effort">
           {EFFORTS.map((o) => (
-            <button key={o.l} className={(s.effort === o.v ? 'on' : '') + (o.v === -1 ? ' f' : '')} onClick={() => patch('sets', s.id, { effort: s.effort === o.v ? null : o.v })}>{o.l}</button>
+            <button key={o.l} className={(s.effort === o.v ? 'on' : '') + (o.v === -1 ? ' f' : '')} onClick={() => patch('sets', s.id, { effort: s.effort === o.v ? null : o.v })} aria-pressed={s.effort === o.v} aria-label={o.v === -1 ? 'Effort: failure' : `Effort: ${o.v} reps left`}>{o.l}</button>
           ))}
         </div>
         <button className={'tick' + (s.done ? ' on' : '')} onClick={tick} aria-label="Log set"><Icon name="check" /></button>

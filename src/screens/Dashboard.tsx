@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Logo } from '../components/Brand';
 import { Calendar } from '../components/Calendar';
 import { PercentArea, WeekBars } from '../components/charts';
-import { Icon, Seg, Sheet } from '../components/ui';
+import { Icon, Seg, Sheet, ScreenSkeleton } from '../components/ui';
 import { db } from '../lib/db';
 import { monthConsistency, overload, RANGES, setScoreBodyKg, strengthTrend, VERDICT_LABEL, type Range } from '../lib/periods';
 import { updateSettings, useSettings } from '../lib/settings';
@@ -57,7 +57,7 @@ export default function Dashboard() {
     return planned.map((t) => ({ t, done: doneToday.has(t.id) }));
   }, []);
   const nav = useNavigate();
-  if (!cons || !ov || !cali || !recent || !tr) return null;
+  if (!cons || !ov || !cali || !recent || !tr) return <ScreenSkeleton />;
   const empty = recent.length === 0 && !active;
   const groups = ov.groups.filter((g) => g.exercises.length > 0);
   const trendColor = tr.now == null ? 'var(--muted)' : tr.now > 0 ? 'var(--up)' : tr.now < 0 ? 'var(--down)' : 'var(--text)';

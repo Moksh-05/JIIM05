@@ -29,7 +29,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   return (
     <>
       <div className="scrim" onClick={onClose} />
-      <div className="sheet" role="dialog">
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={title}>
         <div className="grab" />
         {title && <div className="sheet-title">{title}</div>}
         <div className="body">{children}</div>
@@ -71,15 +71,15 @@ export function ConfirmSheet({ open, onClose, title, message, confirmLabel = 'Co
 
 export const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
-export const Toggle = ({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) => (
-  <button className={'toggle' + (on ? ' on' : '')} onClick={() => onChange(!on)} role="switch" aria-checked={on} />
+export const Toggle = ({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label?: string }) => (
+  <button className={'toggle' + (on ? ' on' : '')} onClick={() => onChange(!on)} role="switch" aria-checked={on} aria-label={label} />
 );
 
 export function Seg<T extends string>({ value, options, onChange }: { value: T; options: { v: T; l: string }[]; onChange: (v: T) => void }) {
   return (
     <div className="seg">
       {options.map((o) => (
-        <button key={o.v} className={o.v === value ? 'on' : ''} onClick={() => onChange(o.v)}>{o.l}</button>
+        <button key={o.v} className={o.v === value ? 'on' : ''} onClick={() => onChange(o.v)} aria-pressed={o.v === value}>{o.l}</button>
       ))}
     </div>
   );
@@ -119,4 +119,16 @@ export function useWide() {
     return () => window.removeEventListener('resize', h);
   }, []);
   return w;
+}
+
+/** Placeholder shown while a screen's data loads, so the screen does not flash empty. */
+export function ScreenSkeleton() {
+  return (
+    <div className="main" aria-busy="true" aria-label="Loading">
+      <div className="topbar"><div className="sk sk-title" /></div>
+      <div className="sk sk-card" style={{ height: 168 }} />
+      <div className="sk sk-card" style={{ height: 112 }} />
+      <div className="sk sk-card" style={{ height: 112 }} />
+    </div>
+  );
 }

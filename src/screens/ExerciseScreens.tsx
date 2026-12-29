@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { TrendChart } from '../components/charts';
 import { ExerciseForm } from '../components/ExercisePicker';
-import { Empty, Icon, Menu, Sheet, toast, TopBar } from '../components/ui';
+import { Empty, Icon, Menu, Sheet, toast, TopBar, ScreenSkeleton } from '../components/ui';
 import { db, patch, remove, save, type Exercise, type Goal } from '../lib/db';
 import { GROUPS, IMG_BASE, MUSCLE_GROUP } from '../lib/library';
 import { formTrend, recurringIssues } from '../lib/form';
@@ -105,7 +105,7 @@ export function ExerciseDetail() {
   const [goal, setGoal] = useState(false);
   const [showHow, setShowHow] = useState(false);
   const sxs = useLiveQuery(async () => (await db.sx.where('exerciseId').equals(id).toArray()).filter((x) => !x.deleted), [id]);
-  if (!ex || !sets || !sxs) return null;
+  if (!ex || !sets || !sxs) return <ScreenSkeleton />;
   const formPts = formTrend(sets);
   const issueInfo = recurringIssues(sets, sxs);
   const recurring = issueInfo.issues.filter((i) => i.sessions >= 2);
@@ -136,7 +136,7 @@ export function ExerciseDetail() {
 
   return (
     <div className="main">
-      <TopBar back title={ex.name} sub={[ex.primary.join(', '), ex.equipment].filter(Boolean).join(' · ')} right={<button className="icon-btn" onClick={() => setMenu(true)}><Icon name="more" /></button>} />
+      <TopBar back title={ex.name} sub={[ex.primary.join(', '), ex.equipment].filter(Boolean).join(' · ')} right={<button className="icon-btn" aria-label="Exercise options" onClick={() => setMenu(true)}><Icon name="more" /></button>} />
       {stalled && <div className="banner" style={{ background: 'rgba(245,183,78,.12)', color: 'var(--warn)' }}>No progress in the last 3 sessions.</div>}
       {prTiles.length > 0 ? (
         <div className="card">

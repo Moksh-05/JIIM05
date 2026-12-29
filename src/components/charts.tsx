@@ -1,7 +1,14 @@
+import type { ReactNode } from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts';
 import { fmtDate } from '../lib/stats';
 
 const tickDate = (t: number) => fmtDate(t);
+
+/** Screen reader summary: charts are drawn as SVG and have no text of their own. */
+function Described({ label, children }: { label: string; children: ReactNode }) {
+  return <div role="img" aria-label={label}>{children}</div>;
+}
+const span = (d: { t: number }[]) => `${fmtDate(d[0].t, { day: 'numeric', month: 'short' })} to ${fmtDate(d[d.length - 1].t, { day: 'numeric', month: 'short' })}`;
 
 function Tip({ active, payload, fmt }: any) {
   if (!active || !payload?.length) return null;
@@ -22,7 +29,11 @@ export function TrendChart({ data, height = 180, fmt, dots = true, name = 'Value
 }) {
   if (data.length === 0) return <div className="muted small" style={{ padding: '24px 0' }}>No data yet.</div>;
   const hasAvg = data.some((d) => d.avg != null);
+  const vals = data.map((d) => (hasAvg ? d.avg : d.v)).filter((x): x is number => x != null);
+  const f = (n: number) => (fmt ? fmt(n) : String(Math.round(n * 10) / 10));
+  const label = vals.length ? `${name} chart, ${span(data)}: ${hasAvg ? trendName + ' ' : ''}from ${f(vals[0])} to ${f(vals[vals.length - 1])}, ${data.length} entries` : `${name} chart`;
   return (
+    <Described label={label}>
     <ResponsiveContainer width="100%" height={height}>
       <ComposedChart data={data} margin={{ top: 8, right: 6, bottom: 0, left: 0 }}>
         <CartesianGrid vertical={false} strokeDasharray="0" />
@@ -34,12 +45,16 @@ export function TrendChart({ data, height = 180, fmt, dots = true, name = 'Value
         {!hasAvg && <Line dataKey="v" name={name} stroke="var(--ember)" strokeWidth={2} dot={false} type="monotone" isAnimationActive={false} />}
       </ComposedChart>
     </ResponsiveContainer>
+    </Described>
   );
 }
 
 export function WeekBars({ data, height = 160, fmt, max }: { data: { t: number; v: number }[]; height?: number; fmt?: (n: number) => string; max?: number }) {
   if (data.length === 0) return <div className="muted small" style={{ padding: '24px 0' }}>No data yet.</div>;
+  const f = (n: number) => (fmt ? fmt(n) : String(n));
+  const label = `Weekly bars, ${span(data)}: latest ${f(data[data.length - 1].v)}, best ${f(Math.max(...data.map((d) => d.v)))}`;
   return (
+    <Described label={label}>
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={data} margin={{ top: 8, right: 6, bottom: 0, left: 0 }}>
         <CartesianGrid vertical={false} />
@@ -49,6 +64,7 @@ export function WeekBars({ data, height = 160, fmt, max }: { data: { t: number; 
         <Bar dataKey="v" name="Week" fill="var(--ember)" radius={[5, 5, 0, 0]} maxBarSize={28} isAnimationActive={false} />
       </BarChart>
     </ResponsiveContainer>
+    </Described>
   );
 }
 
@@ -66,7 +82,10 @@ export function PercentArea({ data: rawData, height = 190 }: { data: { t: number
   const min = Math.min(0, ...data.map((d) => d.v));
   const max = Math.max(0, ...data.map((d) => d.v));
   const pad = Math.max(1, (max - min) * 0.15);
+  const sg = (n: number) => `${n > 0 ? '+' : ''}${n}%`;
+  const label = `Strength change chart, ${span(data)}: from ${sg(data[0].v)} to ${sg(data[data.length - 1].v)}`;
   return (
+    <Described label={label}>
     <ResponsiveContainer width="100%" height={height}>
       <AreaChart data={data} margin={{ top: 8, right: 6, bottom: 0, left: 0 }}>
         <defs>
@@ -83,5 +102,6 @@ export function PercentArea({ data: rawData, height = 190 }: { data: { t: number
         <Area dataKey="v" name="Strength" type="monotone" stroke="var(--ember)" strokeWidth={2.6} fill="url(#emberFill)" dot={false} activeDot={{ r: 4, fill: 'var(--ember)', stroke: 'var(--bg)', strokeWidth: 2 }} isAnimationActive={false} />
       </AreaChart>
     </ResponsiveContainer>
+    </Described>
   );
 }

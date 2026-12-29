@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link } from 'react-router-dom';
-import { Empty, TopBar } from '../components/ui';
+import { Empty, TopBar, ScreenSkeleton } from '../components/ui';
 import { db, type WSet } from '../lib/db';
 import { useSettings } from '../lib/settings';
 import { computePRs, fmtDate, liveSets } from '../lib/stats';
@@ -23,7 +23,7 @@ export default function PRScreen() {
       return { ex, value, sub, date: main?.date ?? 0 };
     }).filter((r) => r.value).sort((a, b) => b.date - a.date);
   }, [st.unit]);
-  if (!rows) return null;
+  if (!rows) return <ScreenSkeleton />;
   return (
     <div className="main">
       <TopBar back title="Personal records" sub={`${rows.length} exercises`} />

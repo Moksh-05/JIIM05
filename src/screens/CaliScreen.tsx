@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ExercisePicker } from '../components/ExercisePicker';
-import { Empty, Sheet, toast, TopBar } from '../components/ui';
+import { Empty, Sheet, toast, TopBar, ScreenSkeleton } from '../components/ui';
 import { db, patch, save, type Effort, type Exercise, type Goal, type Session, type SessionExercise, type Unit, type WSet } from '../lib/db';
 import { isTrueCalisthenics } from '../lib/library';
 import { dayKey } from '../lib/periods';
@@ -83,7 +83,7 @@ export default function CaliScreen() {
   const [goalFor, setGoalFor] = useState<Exercise | null>(null);
   const [logFor, setLogFor] = useState<{ ex: Exercise; sets: WSet[] } | null>(null);
   const [showMore, setShowMore] = useState(false);
-  if (!data) return null;
+  if (!data) return <ScreenSkeleton />;
   const main = data.filter((d) => MAIN_FOUR.includes(d.ex.name));
   const more = data.filter((d) => !MAIN_FOUR.includes(d.ex.name));
 

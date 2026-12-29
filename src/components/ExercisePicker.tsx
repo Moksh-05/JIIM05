@@ -113,11 +113,11 @@ export function ExerciseForm({ initialName = '', existing, onDone }: { initialNa
       </div>
       <div className="row between" style={{ margin: '6px 0 18px' }}>
         <div><div>Calisthenics</div><div className="xs muted">Shows in the Calisthenics tab with its PRs</div></div>
-        <Toggle on={cali} onChange={setCali} />
+        <Toggle on={cali} onChange={setCali} label="Calisthenics" />
       </div>
       <div className="row between" style={{ margin: '0 0 18px' }}>
         <div><div>Unilateral (one side at a time)</div><div className="xs muted">Log sets, reps and effort for left and right separately</div></div>
-        <Toggle on={uni} onChange={(v) => { setUni(v); setUniTouched(true); }} />
+        <Toggle on={uni} onChange={(v) => { setUni(v); setUniTouched(true); }} label="Unilateral" />
       </div>
       <div className="row">
         <button className="btn ghost" onClick={() => onDone(null)}>Cancel</button>

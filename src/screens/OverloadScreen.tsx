@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link } from 'react-router-dom';
-import { Seg, TopBar } from '../components/ui';
+import { Seg, TopBar, ScreenSkeleton } from '../components/ui';
 import type { WSet } from '../lib/db';
 import { overload, RANGES, VERDICT_LABEL, type ExerciseOverload } from '../lib/periods';
 import { useSettings } from '../lib/settings';
@@ -12,7 +12,7 @@ export default function OverloadScreen() {
   const st = useSettings();
   const [range, setRange] = useRange();
   const ov = useLiveQuery(() => overload(range), [range]);
-  if (!ov) return null;
+  if (!ov) return <ScreenSkeleton />;
   const groups = ov.groups.filter((g) => g.exercises.length);
   const fmt = (s: WSet | null, x: ExerciseOverload) => {
     if (!s) return '—';

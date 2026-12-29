@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link } from 'react-router-dom';
-import { Empty, plural, TopBar } from '../components/ui';
+import { Empty, plural, TopBar, ScreenSkeleton } from '../components/ui';
 import { db } from '../lib/db';
 
 export default function HistoryScreen() {
@@ -18,7 +18,7 @@ export default function HistoryScreen() {
     }
     return sessions.map((s) => ({ s, ...(by.get(s.id) ?? { n: 0, ex: [] }) }));
   }, []);
-  if (!data) return null;
+  if (!data) return <ScreenSkeleton />;
   const months = new Map<string, typeof data>();
   for (const d of data) {
     const k = new Date(d.s.startedAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });

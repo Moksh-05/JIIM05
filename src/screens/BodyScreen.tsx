@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AccountRow } from './SettingsScreen';
 import { TrendChart } from '../components/charts';
-import { Icon, plural, Seg, Sheet, toast, TopBar } from '../components/ui';
+import { Icon, plural, Seg, Sheet, toast, TopBar, ScreenSkeleton } from '../components/ui';
 import { callAI, photoToBase64 } from '../lib/ai';
 import { db, remove, save, type Metric, type Unit } from '../lib/db';
 import { useSettings } from '../lib/settings';
@@ -32,7 +32,7 @@ export default function BodyScreen() {
   const [photo, setPhoto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  if (!metrics) return null;
+  if (!metrics) return <ScreenSkeleton />;
 
   const u = st.unit;
   const isKg = (k: keyof Metric) => k === 'weightKg' || k === 'muscleKg';
@@ -187,7 +187,7 @@ function MetricForm({ initial, conf, photo, unit, onClose }: { initial: Partial<
               <span className="grow small">{x.label}</span>
               <input className="input" style={{ width: 100, height: 38 }} inputMode="decimal" value={x.value} onChange={(e) => setExtra(extra.map((y, j) => (j === i ? { ...y, value: parseFloat(e.target.value) || 0 } : y)))} />
               <span className="xs muted" style={{ width: 34 }}>{x.unit}</span>
-              <button className="icon-btn" onClick={() => setExtra(extra.filter((_, j) => j !== i))}><Icon name="close" size={18} /></button>
+              <button className="icon-btn" aria-label="Remove measurement" onClick={() => setExtra(extra.filter((_, j) => j !== i))}><Icon name="close" size={18} /></button>
             </div>
           ))}
         </div>

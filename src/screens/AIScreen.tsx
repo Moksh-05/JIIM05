@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AiText, ConfirmSheet, Icon, Menu, TopBar } from '../components/ui';
+import { AiText, ConfirmSheet, Icon, Menu, TopBar, ScreenSkeleton } from '../components/ui';
 import { callAI } from '../lib/ai';
 import { chatContext } from '../lib/aiData';
 import { db, remove, save } from '../lib/db';
@@ -23,7 +23,7 @@ export default function AIScreen() {
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [msgs?.length, busy]);
-  if (!msgs) return null;
+  if (!msgs) return <ScreenSkeleton />;
 
   const send = async (q: string) => {
     const question = q.trim();

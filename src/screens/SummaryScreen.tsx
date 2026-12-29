@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { AiText, TopBar } from '../components/ui';
+import { AiText, TopBar, ScreenSkeleton } from '../components/ui';
 import { callAI } from '../lib/ai';
 import { issueLabel } from '../lib/form';
 import { db, save, type Effort, type WSet } from '../lib/db';
@@ -44,7 +44,7 @@ export default function SummaryScreen() {
   const sets = useLiveQuery(async () => (await db.sets.where('sessionId').equals(id).toArray()).filter((s) => !s.deleted && s.done), [id]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  if (!session || !sum || !sets) return null;
+  if (!session || !sum || !sets) return <ScreenSkeleton />;
   const note = ai?.filter((a) => !a.deleted).sort((a, b) => b.createdAt - a.createdAt)[0];
   const volume = sets.filter((s) => s.kind !== 'warmup').reduce((a, s) => a + (s.weightKg ?? 0) * (s.reps ?? 0), 0);
   const displayVol = Math.round(fromKg(volume, st.unit));
